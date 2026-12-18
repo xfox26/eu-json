@@ -15,6 +15,7 @@ Before starting any phase, read `/home/doug/eu-ecosystem/`:
 
 ## Rules
 - Git identity: `Douglas Pereira <xfox26@gmail.com>`.
+- Remote: `https://github.com/xfox26/eu-json` — push to `origin` on every commit.
 - Execute one phase at a time following `/home/doug/eu-ecosystem/prompts/04_eu_json.md`.
 - Always pass `-batch </dev/null` when running Windows `.exe` binaries under WSL2 interop.
 - Update `/home/doug/eu-ecosystem/STATUS.md` and `ECOSYSTEM_STATE.json` after each milestone.

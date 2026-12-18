@@ -4,5 +4,6 @@ Third-Party Notices
 This project bundles or links against the following third-party software:
 
 1. yyjson (https://github.com/ibireme/yyjson)
+   Version: 0.13.0 (tag `0.13.0`, SHA-256: `34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae`)
    License: MIT License
    Copyright (c) 2020 YaoYuan <ibireme@gmail.com>
