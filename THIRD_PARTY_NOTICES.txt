@@ -1,0 +1,8 @@
+Third-Party Notices
+===================
+
+This project bundles or links against the following third-party software:
+
+1. yyjson (https://github.com/ibireme/yyjson)
+   License: MIT License
+   Copyright (c) 2020 YaoYuan <ibireme@gmail.com>
