@@ -63,6 +63,12 @@ target_compile_definitions(yyjson_internal PUBLIC
     YYJSON_READER_DEPTH_LIMIT=${EUJSON_READER_DEPTH_LIMIT}
     YYJSON_WRITER_DEPTH_LIMIT=${EUJSON_WRITER_DEPTH_LIMIT}
 )
+if(NOT WIN32 AND NOT MSVC)
+    # Keep all yyjson_* symbols internal to libeujson.so (export only EUJSON_API).
+    target_compile_definitions(yyjson_internal PUBLIC
+        "yyjson_api=__attribute__((visibility(\"hidden\")))"
+    )
+endif()
 set_target_properties(yyjson_internal PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     C_VISIBILITY_PRESET hidden
@@ -90,6 +96,8 @@ target_link_libraries(eujson PRIVATE yyjson_internal)
 set_target_properties(eujson PROPERTIES
     OUTPUT_NAME "eujson"
     PREFIX "${CMAKE_SHARED_LIBRARY_PREFIX}"
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
     VERSION "${PROJECT_VERSION}"
@@ -122,8 +130,8 @@ endif()
 if(EUJSON_BUILD_TESTS)
     enable_testing()
     add_executable(test_smoke test_smoke.c)
-    target_include_directories(test_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${YYJSON_SRC_DIR}")
-    target_link_libraries(test_smoke PRIVATE eujson yyjson_internal)
+    target_include_directories(test_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_smoke PRIVATE eujson)
     if(NOT MSVC)
         target_compile_options(test_smoke PRIVATE -Wall -Wextra -Wpedantic)
     endif()

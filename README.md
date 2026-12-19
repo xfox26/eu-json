@@ -2,9 +2,9 @@
 
 High-speed, zero-dependency, thread-safe JSON / JSON5 library for [Threaded Euphoria](https://github.com/xfox26/threaded_euphoria), powered by **yyjson** `0.13.0` (MIT).
 
-> **Status:** Phase 1 complete (`c_src/CMakeLists.txt` with pinned `yyjson 0.13.0` + SHA-256 verification, minimal `EUJSON_API` shim, `test_smoke.c`). Ready for Phase 2 (full flat C ABI shim).
+> **Status:** Phase 2 complete (full flat, reentrant C ABI shim with 83 exported `eujson_*` symbols, `_Thread_local` error reporting, O(n) iterators, mutable builder, RFC 6902/7386 patching). Ready for Phase 3 (Euphoria 2-layer wrapper).
 
-## Building (Phase 1)
+## Building (Phase 2)
 
 Requires CMake >= 3.16, a C99 compiler, and Ninja (or Make).
 
