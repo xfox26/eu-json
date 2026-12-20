@@ -2,11 +2,14 @@
 
 All notable changes to **eu-json** are documented in this file.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-19
 
 ### Added
 - Standardized Bundle documentation under `docs/ext/json/` (`README.md`, `THREADING.md`, and auto-generated `API.md` with 99 routines and 48 constants from clean Markdown `--**` docstrings via `~/eu-ecosystem/gen_ext_docs.py`).
 - Updated `.github/workflows/release.yml` to include `docs/ext/json/` in all 6 platform archives per `SPEC_BUNDLE.md`.
+
+### Changed
+- Bumped `eu-json` version to `0.1.1` (`CMakeLists.txt`, `c_src/eujson.h`, `tests/t_json_core.e`, `README.md`).
 
 ## [0.1.0] - 2026-12-19
 
