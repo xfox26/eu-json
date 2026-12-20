@@ -2,7 +2,7 @@
 
 High-speed, zero-dependency, thread-safe JSON / JSON5 library for [Threaded Euphoria](https://github.com/xfox26/threaded_euphoria), powered by **yyjson** `0.13.0` (MIT).
 
-> **Status:** Phase 3 complete (idiomatic 2-layer Euphoria wrapper in `include/ext/json/`, verified on Linux `eui`/`euc` and Windows `eui.exe`). Ready for Phase 4 (4 progressive demos, full test suite, TSan/ASan).
+> **Status:** Phase 4 complete (4 progressive demos, 3 Euphoria test suites with 131 assertions passing on Linux `eui`/`euc` and Windows x64 `eui.exe`, plus C ASan+UBSan and TSan). Ready for Phase 5 (6-arch CI/CD & releases).
 
 ## Quick Example (Layer 1)
 

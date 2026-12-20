@@ -22,3 +22,7 @@ All notable changes to **eu-json** are documented in this file.
   - `json_threaded.e` (`json_threaded`) — `json_parse_batch_parallel`, `json_parse_ndjson_parallel`, and `json_load_frozen` (pure typed sequences safe across `pool_map` and `shared_freeze()`).
   - `json.e` (`json`) — unified entrypoint re-exporting all submodules.
   - Verified on Threaded Euphoria Linux x64 (`eui`, `euc`) and Windows x64 (`eui.exe -batch </dev/null`).
+- **Phase 4:** Progressive demos, chunked parallel batch parsing, and full test suites:
+  - Added `demo/ext/json/README.md` and 4 demos (`01_basic_decode_encode.ex`, `02_json_pointer_and_json5.ex`, `03_parallel_ndjson_pipeline.ex`, `04_frozen_config_workers.ex`).
+  - Optimized `json_parse_batch_parallel()` to partition items into worker-sized chunks (avoids per-item future overhead).
+  - Added `tests/t_json_core.e` (55 assertions), `tests/t_json_codec.e` (38 assertions), and `tests/t_json_threaded.e` (38 assertions) — **131/131 passed** on Linux `eui`, Linux `euc`, and Windows x64 `eui.exe`, plus C `test_smoke` under ASan+UBSan and TSan (0 leaks, 0 races).

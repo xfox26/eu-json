@@ -10,32 +10,71 @@ include std/thread.e
 include ext/json/doc.e
 include ext/json/codec.e
 
-function worker_parse_typed(sequence item)
-	sequence text = item[1]
-	atom flags = item[2]
-	atom doc = json_parse(text, flags)
-	if doc = 0 then
-		return {0, json_last_error()}
-	end if
-	object val = json_decode_val_typed(json_root(doc))
-	json_free(doc)
-	return {1, val}
+function worker_parse_chunk(sequence chunk_spec)
+	sequence chunk = chunk_spec[1]
+	atom flags = chunk_spec[2]
+	integer m = length(chunk)
+	sequence out = repeat(0, m)
+	for i = 1 to m do
+		atom doc = json_parse(chunk[i], flags)
+		if doc = 0 then
+			out[i] = {0, json_last_error()}
+		else
+			object val = json_decode_val_typed(json_root(doc))
+			json_free(doc)
+			out[i] = {1, val}
+		end if
+	end for
+	return out
 end function
 
--- Parse a batch of JSON strings in parallel using a worker pool.
+-- Parse a batch of JSON strings in parallel using a chunked worker pool.
+-- Chunking avoids per-item future overhead when yyjson parses tiny items quickly.
 -- Returns a sequence of {1, typed_value} or {0, {code, msg, line, col}} in original order.
 public function json_parse_batch_parallel(sequence texts, atom flags = 0, integer num_workers = 0)
 	integer n = length(texts)
 	if n = 0 then
 		return {}
 	end if
-	sequence items = repeat(0, n)
-	for i = 1 to n do
-		items[i] = {texts[i], flags}
+	integer w = num_workers
+	if w <= 0 then
+		w = thread_cpu_count()
+		if w < 1 then w = 1 end if
+	end if
+	if w > n then
+		w = n
+	end if
+	-- Small batches run faster inline without spawning threads
+	if w = 1 or n < 16 then
+		return worker_parse_chunk({texts, flags})
+	end if
+
+	sequence chunks = repeat(0, w)
+	integer base_size = floor(n / w)
+	integer rem = remainder(n, w)
+	integer pos = 1
+	for c = 1 to w do
+		integer sz = base_size
+		if c <= rem then
+			sz += 1
+		end if
+		chunks[c] = {texts[pos .. pos + sz - 1], flags}
+		pos += sz
 	end for
-	sequence pool = pool_create(num_workers)
-	sequence results = pool_map(pool, routine_id("worker_parse_typed"), items)
+
+	sequence pool = pool_create(w)
+	sequence chunk_results = pool_map(pool, routine_id("worker_parse_chunk"), chunks)
 	pool_shutdown(pool)
+
+	sequence results = repeat(0, n)
+	integer out_idx = 1
+	for c = 1 to w do
+		sequence cr = chunk_results[c]
+		for j = 1 to length(cr) do
+			results[out_idx] = cr[j]
+			out_idx += 1
+		end for
+	end for
 	return results
 end function
 
