@@ -15,3 +15,10 @@ All notable changes to **eu-json** are documented in this file.
   - Thread-local error state: `eujson_last_error` and `eujson_clear_error` using C11 `_Thread_local` (`eujson` target built as C11; `yyjson_internal` stays C99).
   - Mutable builder & patching: `eujson_mut_new_doc`, `eujson_mut_from_doc`, `eujson_mut_free`, typed value/object/array builders (copying strings into doc pool with explicit lengths), `eujson_write` / `eujson_val_write` / `eujson_mut_write` + `eujson_str_free`, `eujson_merge_patch` (RFC 7386), and `eujson_patch` (RFC 6902).
   - Expanded `c_src/test_smoke.c` to link strictly against `eujson` and added 8-thread concurrent `pthread`/Win32 tests verifying `_Thread_local` error isolation across Linux (Release, ASan+UBSan, TSan) and Windows x64 (`eujson.dll`, WSL2 interop).
+- **Phase 3:** Idiomatic 2-layer Euphoria wrapper under `include/ext/json/`:
+  - `loader.e` — adapted from `~/eu-ecosystem/LOADER_TEMPLATE.e` (fixed `object env_eudir = getenv("EUDIR")` for unset env vars, added `EU_C_SIZE_T` / `EU_C_UINT64` portable across all 6 archs and Euphoria 4.1/4.2, and `'+'` prefix helper for Windows 32-bit `cdecl`).
+  - `doc.e` (`json_doc`) — full handle API, `EUJSON_*` flags/types, `_Thread_local` `json_last_error()`, JSON Pointer getters accepting text or doc handle, O(n) iterators, mutable builder, `json_stringify`/`val_stringify`/`mut_stringify`, `json_merge_patch`, and `json_patch`.
+  - `codec.e` (`json_codec`) — Layer 1 `json_decode()` (`std/map.e` + plain sequences), `json_get()`, `json_encode()`, `json_encode_map()` (avoids `std/map.e` integer-handle collision with `1`), and Layer 2 strict lossless `json_decode_typed()` / `json_encode_typed()` with `JSON_NULL`/`JSON_TRUE`/`JSON_FALSE`/`JSON_OBJECT`/`JSON_ARRAY` sentinels and `is_json_*` predicates.
+  - `json_threaded.e` (`json_threaded`) — `json_parse_batch_parallel`, `json_parse_ndjson_parallel`, and `json_load_frozen` (pure typed sequences safe across `pool_map` and `shared_freeze()`).
+  - `json.e` (`json`) — unified entrypoint re-exporting all submodules.
+  - Verified on Threaded Euphoria Linux x64 (`eui`, `euc`) and Windows x64 (`eui.exe -batch </dev/null`).
