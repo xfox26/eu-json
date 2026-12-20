@@ -1,8 +1,4 @@
 -- Parallel JSON / NDJSON helpers integrated with std/thread.e.
---
--- Thread-safety note: all parallel helpers decode using json_decode_typed()
--- (pure Euphoria sequences, no std/map.e thread-local handles), so results
--- can be safely returned across worker threads and frozen via shared_freeze().
 
 namespace json_threaded
 
@@ -28,9 +24,19 @@ function worker_parse_chunk(sequence chunk_spec)
 	return out
 end function
 
--- Parse a batch of JSON strings in parallel using a chunked worker pool.
--- Chunking avoids per-item future overhead when yyjson parses tiny items quickly.
--- Returns a sequence of {1, typed_value} or {0, {code, msg, line, col}} in original order.
+--**
+-- Parse a batch of JSON strings in parallel using a chunked `std/thread.e` worker pool.
+--
+-- All workers decode into pure immutable typed sequences (`json_decode_val_typed()`),
+-- never `std/map.e` handles. Results preserve the exact original order of `texts`.
+--
+-- Parameters:
+-- - `texts`: sequence of UTF-8 JSON (or JSON5) strings.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+-- - `num_workers`: worker count (`0` uses `thread_cpu_count()`).
+--
+-- Returns:
+-- Sequence where each item is `{1, typed_value}` on success or `{0, {code, msg, line, col}}` on error.
 public function json_parse_batch_parallel(sequence texts, atom flags = 0, integer num_workers = 0)
 	integer n = length(texts)
 	if n = 0 then
@@ -101,16 +107,33 @@ function split_nonempty_lines(sequence text)
 	return lines
 end function
 
--- Parse an NDJSON (newline-delimited JSON) buffer in parallel across worker threads.
--- Returns a sequence of {1, typed_value} or {0, {code, msg, line, col}} matching non-empty lines.
+--**
+-- Split an NDJSON (newline-delimited JSON) buffer into non-empty lines (LF or CRLF)
+-- and parse them in parallel using `json_parse_batch_parallel()`.
+--
+-- Parameters:
+-- - `text`: UTF-8 NDJSON string.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+-- - `num_workers`: worker count (`0` uses `thread_cpu_count()`).
+--
+-- Returns:
+-- Sequence of `{1, typed_value}` or `{0, {code, msg, line, col}}` matching each non-empty line.
 public function json_parse_ndjson_parallel(sequence text, atom flags = 0, integer num_workers = 0)
 	sequence lines = split_nonempty_lines(text)
 	return json_parse_batch_parallel(lines, flags, num_workers)
 end function
 
--- Load a JSON/JSON5 file, decode into pure immutable typed sequences, and freeze
--- via std/thread.e shared_freeze() for zero-copy concurrent reads across workers.
--- Returns frozen handle (> 0) on success, or 0 on error (check json_last_error()).
+--**
+-- Load a JSON (or JSON5) file, decode it into pure immutable typed sequences,
+-- and freeze it via `shared_freeze()` for zero-copy concurrent reads across workers.
+--
+-- Parameters:
+-- - `path`: path to the JSON (or JSON5) file.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+--
+-- Returns:
+-- Frozen handle (`> 0`) on success (release with `frozen_destroy()`), or `0` on error
+-- (check `json_last_error()`).
 public function json_load_frozen(sequence path, atom flags = 0)
 	atom doc = json_parse_file(path, flags)
 	if doc = 0 then

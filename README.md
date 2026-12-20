@@ -75,7 +75,15 @@ Archive layout:
 - `lib/` — `libeujson.so` (Linux) / `eujson.dll` (Windows)
 - `include/ext/json/` — `json.e`, `doc.e`, `codec.e`, `json_threaded.e`, `loader.e`
 - `demo/ext/json/` — 4 progressive examples + `README.md`
+- `docs/ext/json/` — `README.md`, `API.md` (auto-generated), `THREADING.md`
 - `THIRD_PARTY_NOTICES.txt`
+
+## Documentation
+
+- [Extension Overview](docs/ext/json/README.md)
+- [API Reference](docs/ext/json/API.md) — auto-generated from `--**` docstrings in `include/ext/json/*.e`
+- [Threading & Concurrency Guide](docs/ext/json/THREADING.md)
+- [Demos](demo/ext/json/README.md)
 
 The loader automatically locates the native library in `<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, or the OS search path — no `PATH` edits or `SetDllDirectoryW` required.
 

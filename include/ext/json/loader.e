@@ -15,22 +15,32 @@ include std/filesys.e
 include std/machine.e
 include std/os.e
 
--- Portable exact-width size_t and uint64 for all 6 architectures and both
--- Euphoria 4.1 / 4.2 std/dll.e versions.
--- Note: std/dll.e defines C_SIZE_T as C_ULONG (32-bit on Windows x64!) and
--- older releases omit C_ULONGLONG, so use C_POINTER (64-bit unsigned) on BITS64.
+-- Portable exact-width `size_t` and `uint64` across all 6 target architectures
+-- and both Euphoria 4.1 / 4.2 `std/dll.e` versions.
 ifdef BITS64 then
-	public constant EU_C_SIZE_T = C_POINTER
-	public constant EU_C_UINT64 = C_POINTER
-	public constant EU_SIZE_T_BYTES = 8
-	public constant EU_PTR_BYTES = 8
+	public constant
+		-- Exact 64-bit unsigned `size_t` (`std/dll.e`'s `C_SIZE_T` is 32-bit on Windows x64).
+		EU_C_SIZE_T = C_POINTER,
+		-- Exact 64-bit unsigned integer (avoids missing `C_ULONGLONG` on older 4.2 installs).
+		EU_C_UINT64 = C_POINTER,
+		-- Byte width of `size_t`.
+		EU_SIZE_T_BYTES = 8,
+		-- Byte width of a C pointer.
+		EU_PTR_BYTES = 8
 elsedef
-	public constant EU_C_SIZE_T = C_UINT
-	public constant EU_C_UINT64 = C_LONGLONG
-	public constant EU_SIZE_T_BYTES = 4
-	public constant EU_PTR_BYTES = 4
+	public constant
+		-- Exact 32-bit unsigned `size_t`.
+		EU_C_SIZE_T = C_UINT,
+		-- 64-bit integer type on 32-bit platforms.
+		EU_C_UINT64 = C_LONGLONG,
+		-- Byte width of `size_t`.
+		EU_SIZE_T_BYTES = 4,
+		-- Byte width of a C pointer.
+		EU_PTR_BYTES = 4
 end ifdef
 
+--**
+-- Read an unsigned `size_t` value from raw memory address `ptr`.
 public function peek_size_t(atom ptr)
 	ifdef BITS64 then
 		return peek8u(ptr)
@@ -39,6 +49,8 @@ public function peek_size_t(atom ptr)
 	end ifdef
 end function
 
+--**
+-- Write an unsigned `size_t` value to raw memory address `ptr`.
 public procedure poke_size_t(atom ptr, atom val)
 	ifdef BITS64 then
 		poke8(ptr, val)
@@ -47,6 +59,8 @@ public procedure poke_size_t(atom ptr, atom val)
 	end ifdef
 end procedure
 
+--**
+-- Read a pointer-width unsigned integer from raw memory address `ptr`.
 public function peek_ptr(atom ptr)
 	ifdef BITS64 then
 		return peek8u(ptr)
@@ -88,6 +102,10 @@ function join_lib_path(sequence base, sequence lib_name)
 	return base & SLASH & "lib" & SLASH & lib_name
 end function
 
+--**
+-- Locate and open a shared library using the canonical zero-config Bundle search order
+-- (`<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
+-- Never calls `SetDllDirectoryW`.
 public function load_ext_library(sequence candidates, sequence display_name)
 	sequence roots = {}
 	sequence eu_root = exe_eu_root()
@@ -125,6 +143,8 @@ public function load_ext_library(sequence candidates, sequence display_name)
 	return 0
 end function
 
+--**
+-- Apply the `'+'` `cdecl` prefix automatically on Windows 32-bit builds.
 public function c_sym(sequence name)
 	ifdef WINDOWS then
 		ifdef BITS32 then
@@ -135,8 +155,12 @@ public function c_sym(sequence name)
 	return name
 end function
 
+-- Cached native library handle (`libeujson.so` / `eujson.dll`).
 public atom eujson_dll = 0
 
+--**
+-- Lazily load and return the native `eu-json` shared library handle.
+-- Aborts with a diagnostic message if the library cannot be found.
 public function get_eujson_dll()
 	if eujson_dll != 0 then
 		return eujson_dll
@@ -155,11 +179,15 @@ public function get_eujson_dll()
 	return eujson_dll
 end function
 
+--**
+-- Bind a C function exported by `eujson` using portable `cdecl` naming.
 public function eujson_bind_func(sequence name, sequence args, atom ret)
 	atom lib = get_eujson_dll()
 	return define_c_func(lib, c_sym(name), args, ret)
 end function
 
+--**
+-- Bind a C procedure exported by `eujson` using portable `cdecl` naming.
 public function eujson_bind_proc(sequence name, sequence args)
 	atom lib = get_eujson_dll()
 	return define_c_proc(lib, c_sym(name), args)

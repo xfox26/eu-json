@@ -6,48 +6,83 @@ include std/dll.e
 include std/machine.e
 include ext/json/loader.e
 
--- Value types returned by json_type()
+-- Value types returned by `json_type()`.
 public constant
+	-- No value / NULL pointer.
 	EUJSON_TYPE_NONE   = 0,
+	-- JSON `null`.
 	EUJSON_TYPE_NULL   = 1,
+	-- JSON boolean (`true` / `false`).
 	EUJSON_TYPE_BOOL   = 2,
+	-- Signed integer fitting in `int64_t`.
 	EUJSON_TYPE_INT64  = 3,
+	-- Unsigned integer greater than `INT64_MAX` (up to `UINT64_MAX`).
 	EUJSON_TYPE_UINT64 = 4,
+	-- IEEE 754 floating-point number (`double`).
 	EUJSON_TYPE_DOUBLE = 5,
+	-- UTF-8 string (may contain embedded NUL bytes).
 	EUJSON_TYPE_STR    = 6,
+	-- JSON array.
 	EUJSON_TYPE_ARRAY  = 7,
+	-- JSON object.
 	EUJSON_TYPE_OBJECT = 8,
+	-- Raw numeric/literal slice (when `EUJSON_READ_NUMBER_AS_RAW` or `BIGNUM_AS_RAW` is used).
 	EUJSON_TYPE_RAW    = 9
 
--- Read flags (aligned with c_src/eujson.h and yyjson 0.13.0)
+-- Read flags (aligned with `c_src/eujson.h` and `yyjson 0.13.0`).
 public constant
+	-- Strict RFC 8259 parsing.
 	EUJSON_READ_NOFLAG                = 0,
+	-- Stop after the first JSON value (useful for NDJSON streaming).
 	EUJSON_READ_STOP_WHEN_DONE        = #0002,
+	-- Allow trailing commas in arrays and objects.
 	EUJSON_READ_ALLOW_TRAILING_COMMAS = #0004,
+	-- Allow C-style `//` and `/* ... */` comments.
 	EUJSON_READ_ALLOW_COMMENTS        = #0008,
+	-- Allow `Inf`, `Infinity`, and `NaN` literals.
 	EUJSON_READ_ALLOW_INF_AND_NAN     = #0010,
+	-- Read all numbers as raw strings (`EUJSON_TYPE_RAW`).
 	EUJSON_READ_NUMBER_AS_RAW         = #0020,
+	-- Allow invalid UTF-8 bytes in string values.
 	EUJSON_READ_ALLOW_INVALID_UNICODE = #0040,
+	-- Read integers/floats that overflow 64-bit/double as raw strings.
 	EUJSON_READ_BIGNUM_AS_RAW         = #0080,
+	-- Skip a leading UTF-8 BOM if present.
 	EUJSON_READ_ALLOW_BOM             = #0100,
+	-- Allow hex numbers, leading/trailing dots, and leading `+`.
 	EUJSON_READ_ALLOW_EXT_NUMBER      = #0200,
+	-- Allow extended escape sequences (`\a`, `\v`, `\xNN`, etc.).
 	EUJSON_READ_ALLOW_EXT_ESCAPE      = #0400,
+	-- Allow extended Unicode whitespace characters.
 	EUJSON_READ_ALLOW_EXT_WHITESPACE  = #0800,
+	-- Allow single-quoted strings.
 	EUJSON_READ_ALLOW_SINGLE_QUOTED   = #1000,
+	-- Allow unquoted object keys.
 	EUJSON_READ_ALLOW_UNQUOTED_KEY    = #2000,
+	-- Full JSON5 compatibility flag set (comments, trailing commas, single quotes, unquoted keys, etc.).
 	EUJSON_READ_JSON5                 = #3E1C
 
--- Write flags (aligned with c_src/eujson.h and yyjson 0.13.0)
+-- Write flags (aligned with `c_src/eujson.h` and `yyjson 0.13.0`).
 public constant
+	-- Compact output with no extra whitespace.
 	EUJSON_WRITE_NOFLAG                = 0,
-	EUJSON_WRITE_PRETTY                = #0001, -- 4-space indent
+	-- Pretty-print with 4-space indentation.
+	EUJSON_WRITE_PRETTY                = #0001,
+	-- Escape non-ASCII characters as `\uXXXX`.
 	EUJSON_WRITE_ESCAPE_UNICODE        = #0002,
+	-- Escape forward slashes as `\/`.
 	EUJSON_WRITE_ESCAPE_SLASHES        = #0004,
+	-- Serialize `Inf` and `NaN` literals (non-standard).
 	EUJSON_WRITE_ALLOW_INF_AND_NAN     = #0008,
+	-- Serialize `Inf` and `NaN` as `null` (overrides `ALLOW_INF_AND_NAN`).
 	EUJSON_WRITE_INF_AND_NAN_AS_NULL   = #0010,
+	-- Allow invalid UTF-8 bytes when serializing strings.
 	EUJSON_WRITE_ALLOW_INVALID_UNICODE = #0020,
-	EUJSON_WRITE_PRETTY_TWO_SPACES     = #0040, -- 2-space indent (overrides PRETTY)
+	-- Pretty-print with 2-space indentation (overrides `EUJSON_WRITE_PRETTY`).
+	EUJSON_WRITE_PRETTY_TWO_SPACES     = #0040,
+	-- Append a trailing `\n` (helpful for NDJSON).
 	EUJSON_WRITE_NEWLINE_AT_END        = #0080,
+	-- Use lowercase hex digits for `\uXXXX` escapes.
 	EUJSON_WRITE_LOWERCASE_HEX         = #0100
 
 -- Bound C functions (initialized once at module load; safe to snapshot into workers)
@@ -162,30 +197,57 @@ end function
 -- --------------------------------------------------------------------------
 -- Version & Thread-Local Error Reporting
 -- --------------------------------------------------------------------------
+
+--**
+-- Return the `eu-json` shim version string (e.g. `"0.1.0"`).
+--
+-- Returns:
+-- A UTF-8 string identifying the loaded `eu-json` library version.
 public function json_version()
 	return peek_string(c_func(f_version, {}))
 end function
 
+--**
+-- Return the embedded `yyjson` version string (e.g. `"0.13.0"`).
+--
+-- Returns:
+-- A UTF-8 string identifying the compiled `yyjson` version.
 public function json_yyjson_version()
 	return peek_string(c_func(f_yyjson_version, {}))
 end function
 
+--**
+-- Return the maximum nesting depth enforced by the JSON reader.
+--
+-- Returns:
+-- Positive integer depth limit (compiled default: `512`).
 public function json_reader_depth_limit()
 	return c_func(f_reader_depth_limit, {})
 end function
 
+--**
+-- Return the maximum nesting depth enforced by the JSON writer.
+--
+-- Returns:
+-- Positive integer depth limit (compiled default: `512`).
 public function json_writer_depth_limit()
 	return c_func(f_writer_depth_limit, {})
 end function
 
+--**
+-- Clear the calling thread's last error state (`_Thread_local`).
 public procedure json_clear_error()
 	c_proc(p_clear_error, {})
 end procedure
 
--- Returns {code, msg, line, col} for the calling thread.
--- code = 0 when there is no error.
 constant EUJSON_ERR_BUF_LEN = 256
 
+--**
+-- Return the last error recorded on the calling thread (`_Thread_local`).
+--
+-- Returns:
+-- A 4-element sequence `{code, msg, line, col}` where `code` is `0` when no error
+-- occurred, `msg` is the diagnostic string, and `line`/`col` are 1-based positions (`0` if N/A).
 public function json_last_error()
 	atom buf = allocate(EUJSON_ERR_BUF_LEN)
 	atom line_p = allocate(EU_SIZE_T_BYTES)
@@ -205,6 +267,19 @@ end function
 -- --------------------------------------------------------------------------
 -- Immutable Document API
 -- --------------------------------------------------------------------------
+
+--**
+-- Parse a UTF-8 JSON (or JSON5) string into an immutable document handle.
+--
+-- Supports embedded NUL bytes via explicit length passing. Caller must release
+-- non-zero handles with `json_free()`.
+--
+-- Parameters:
+-- - `text`: UTF-8 JSON input string.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`, strict RFC 8259).
+--
+-- Returns:
+-- Document handle (`> 0`) on success, or `0` on failure (check `json_last_error()`).
 public function json_parse(sequence text, atom flags = 0)
 	atom p = alloc_bytes(text)
 	atom doc = c_func(f_parse, {p, length(text), flags})
@@ -212,6 +287,17 @@ public function json_parse(sequence text, atom flags = 0)
 	return doc
 end function
 
+--**
+-- Parse a JSON (or JSON5) file from disk into an immutable document handle.
+--
+-- On syntax errors, `json_last_error()` reports exact 1-based line and column.
+--
+-- Parameters:
+-- - `path`: file path to read.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+--
+-- Returns:
+-- Document handle (`> 0`) on success, or `0` on failure (check `json_last_error()`).
 public function json_parse_file(sequence path, atom flags = 0)
 	atom p = alloc_bytes(path)
 	atom doc = c_func(f_parse_file, {p, flags})
@@ -219,12 +305,26 @@ public function json_parse_file(sequence path, atom flags = 0)
 	return doc
 end function
 
+--**
+-- Release an immutable document handle created by `json_parse()` or `json_parse_file()`.
+-- Safe to call with `0`.
+--
+-- Parameters:
+-- - `doc`: document handle to free.
 public procedure json_free(atom doc)
 	if doc != 0 then
 		c_proc(p_free, {doc})
 	end if
 end procedure
 
+--**
+-- Return the root value handle of an immutable document.
+--
+-- Parameters:
+-- - `doc`: immutable document handle.
+--
+-- Returns:
+-- Root value handle (`> 0`), or `0` if `doc` is `0`.
 public function json_root(atom doc)
 	if doc = 0 then
 		return 0
@@ -232,6 +332,15 @@ public function json_root(atom doc)
 	return c_func(f_root, {doc})
 end function
 
+--**
+-- Return the number of input bytes consumed when parsing `doc`.
+-- Useful with `EUJSON_READ_STOP_WHEN_DONE` for incremental NDJSON parsing.
+--
+-- Parameters:
+-- - `doc`: immutable document handle.
+--
+-- Returns:
+-- Byte offset consumed (`>= 0`).
 public function json_read_size(atom doc)
 	if doc = 0 then
 		return 0
@@ -239,29 +348,122 @@ public function json_read_size(atom doc)
 	return c_func(f_read_size, {doc})
 end function
 
--- Type inspection
-public function json_type(atom val)      return c_func(f_type, {val}) end function
-public function json_is_null(atom val)   return c_func(f_is_null, {val}) end function
-public function json_is_bool(atom val)   return c_func(f_is_bool, {val}) end function
-public function json_is_true(atom val)   return c_func(f_is_true, {val}) end function
-public function json_is_false(atom val)  return c_func(f_is_false, {val}) end function
-public function json_is_int(atom val)    return c_func(f_is_int, {val}) end function
-public function json_is_sint(atom val)   return c_func(f_is_sint, {val}) end function
-public function json_is_uint(atom val)   return c_func(f_is_uint, {val}) end function
-public function json_is_real(atom val)   return c_func(f_is_real, {val}) end function
-public function json_is_num(atom val)    return c_func(f_is_num, {val}) end function
-public function json_is_str(atom val)    return c_func(f_is_str, {val}) end function
-public function json_is_arr(atom val)    return c_func(f_is_arr, {val}) end function
-public function json_is_obj(atom val)    return c_func(f_is_obj, {val}) end function
-public function json_is_raw(atom val)    return c_func(f_is_raw, {val}) end function
+--**
+-- Return the `EUJSON_TYPE_*` constant describing value handle `val`.
+public function json_type(atom val)
+	return c_func(f_type, {val})
+end function
 
--- Value accessors
-public function json_val_bool(atom val)   return c_func(f_get_bool, {val}) end function
-public function json_val_int(atom val)    return c_func(f_get_int64, {val}) end function
-public function json_val_uint(atom val)   return c_func(f_get_uint64, {val}) end function
-public function json_val_double(atom val) return c_func(f_get_double, {val}) end function
-public function json_val_num(atom val)    return c_func(f_get_num, {val}) end function
+--**
+-- Return `1` if `val` is JSON `null`, else `0`.
+public function json_is_null(atom val)
+	return c_func(f_is_null, {val})
+end function
 
+--**
+-- Return `1` if `val` is a JSON boolean, else `0`.
+public function json_is_bool(atom val)
+	return c_func(f_is_bool, {val})
+end function
+
+--**
+-- Return `1` if `val` is JSON `true`, else `0`.
+public function json_is_true(atom val)
+	return c_func(f_is_true, {val})
+end function
+
+--**
+-- Return `1` if `val` is JSON `false`, else `0`.
+public function json_is_false(atom val)
+	return c_func(f_is_false, {val})
+end function
+
+--**
+-- Return `1` if `val` is an integer (`int64` or `uint64`), else `0`.
+public function json_is_int(atom val)
+	return c_func(f_is_int, {val})
+end function
+
+--**
+-- Return `1` if `val` is stored as a signed integer (`int64`), else `0`.
+public function json_is_sint(atom val)
+	return c_func(f_is_sint, {val})
+end function
+
+--**
+-- Return `1` if `val` is stored as an unsigned integer (`uint64`), else `0`.
+public function json_is_uint(atom val)
+	return c_func(f_is_uint, {val})
+end function
+
+--**
+-- Return `1` if `val` is stored as a floating-point number (`double`), else `0`.
+public function json_is_real(atom val)
+	return c_func(f_is_real, {val})
+end function
+
+--**
+-- Return `1` if `val` is any JSON number (integer or floating-point), else `0`.
+public function json_is_num(atom val)
+	return c_func(f_is_num, {val})
+end function
+
+--**
+-- Return `1` if `val` is a JSON string, else `0`.
+public function json_is_str(atom val)
+	return c_func(f_is_str, {val})
+end function
+
+--**
+-- Return `1` if `val` is a JSON array, else `0`.
+public function json_is_arr(atom val)
+	return c_func(f_is_arr, {val})
+end function
+
+--**
+-- Return `1` if `val` is a JSON object, else `0`.
+public function json_is_obj(atom val)
+	return c_func(f_is_obj, {val})
+end function
+
+--**
+-- Return `1` if `val` is a raw value (`EUJSON_READ_NUMBER_AS_RAW` / `BIGNUM_AS_RAW`), else `0`.
+public function json_is_raw(atom val)
+	return c_func(f_is_raw, {val})
+end function
+
+--**
+-- Return `1` for `true` and `0` for `false` (or non-boolean / `0`).
+public function json_val_bool(atom val)
+	return c_func(f_get_bool, {val})
+end function
+
+--**
+-- Return the signed 64-bit integer value of `val` (safe on `0` / type mismatch).
+public function json_val_int(atom val)
+	return c_func(f_get_int64, {val})
+end function
+
+--**
+-- Return the unsigned 64-bit integer value of `val` (safe on `0` / type mismatch).
+public function json_val_uint(atom val)
+	return c_func(f_get_uint64, {val})
+end function
+
+--**
+-- Return the IEEE 754 `double` value of `val`.
+public function json_val_double(atom val)
+	return c_func(f_get_double, {val})
+end function
+
+--**
+-- Return any JSON number value converted to `double`.
+public function json_val_num(atom val)
+	return c_func(f_get_num, {val})
+end function
+
+--**
+-- Return the UTF-8 string bytes of `val`, preserving embedded NUL bytes.
 public function json_val_str(atom val)
 	atom p = c_func(f_get_str, {val})
 	if p = 0 then
@@ -270,6 +472,8 @@ public function json_val_str(atom val)
 	return peek_bytes(p, c_func(f_get_str_len, {val}))
 end function
 
+--**
+-- Return the raw UTF-8 slice of a `EUJSON_TYPE_RAW` value.
 public function json_val_raw(atom val)
 	atom p = c_func(f_get_raw, {val})
 	if p = 0 then
@@ -278,16 +482,22 @@ public function json_val_raw(atom val)
 	return peek_bytes(p, c_func(f_get_raw_len, {val}))
 end function
 
--- Container accessors
+--**
+-- Return the element count (array/object) or byte length (string/raw) of `val`.
 public function json_len(atom val)
 	return c_func(f_len, {val})
 end function
 
--- 0-based index (matching JSON Pointer and C API)
+--**
+-- Return the array element handle at 0-based index `idx` (matching JSON Pointer),
+-- or `0` if out of bounds or not an array.
 public function json_arr_get(atom arr, atom idx)
 	return c_func(f_arr_get, {arr, idx})
 end function
 
+--**
+-- Return the object member value handle for `key` (supports embedded NUL bytes),
+-- or `0` if missing.
 public function json_obj_get(atom obj, sequence key)
 	atom kp = alloc_bytes(key)
 	atom v = c_func(f_obj_getn, {obj, kp, length(key)})
@@ -295,6 +505,15 @@ public function json_obj_get(atom obj, sequence key)
 	return v
 end function
 
+--**
+-- Resolve an RFC 6901 JSON Pointer against value handle `root`.
+--
+-- Parameters:
+-- - `root`: root value handle (e.g. from `json_root(doc)`).
+-- - `pointer`: JSON Pointer string (e.g. `"/users/0/name"`, `"/a~1b"`).
+--
+-- Returns:
+-- Matched value handle, or `0` if not found.
 public function json_ptr_get(atom root, sequence pointer)
 	atom pp = alloc_bytes(pointer)
 	atom v = c_func(f_ptr_getn, {root, pp, length(pointer)})
@@ -302,15 +521,21 @@ public function json_ptr_get(atom root, sequence pointer)
 	return v
 end function
 
--- O(n) iterator API
+--**
+-- Create an O(n) iterator handle for an array or object value handle.
+-- Caller must release the handle with `json_iter_free()`.
 public function json_iter_new(atom container)
 	return c_func(f_iter_new, {container})
 end function
 
+--**
+-- Advance iterator `iter` and return the next value handle, or `0` at the end.
 public function json_iter_next(atom iter)
 	return c_func(f_iter_next, {iter})
 end function
 
+--**
+-- Return the current member key (preserving embedded NUL bytes) for an object iterator.
 public function json_iter_key(atom iter)
 	atom p = c_func(f_iter_key, {iter})
 	if p = 0 then
@@ -319,6 +544,8 @@ public function json_iter_key(atom iter)
 	return peek_bytes(p, c_func(f_iter_key_len, {iter}))
 end function
 
+--**
+-- Release an iterator handle created by `json_iter_new()`. Safe to call with `0`.
 public procedure json_iter_free(atom iter)
 	if iter != 0 then
 		c_proc(p_iter_free, {iter})
@@ -344,6 +571,9 @@ function resolve_ptr_with_doc(object text_or_doc, sequence pointer, atom flags)
 	return {doc, v, owns_doc}
 end function
 
+--**
+-- Extract a string at `pointer` from either raw JSON text or a document handle.
+-- Returns `default` if parsing fails, the path is missing, or the value is not a string.
 public function json_get_str(object text_or_doc, sequence pointer, object default = "", atom flags = 0)
 	sequence r = resolve_ptr_with_doc(text_or_doc, pointer, flags)
 	atom doc = r[1], v = r[2]
@@ -356,6 +586,9 @@ public function json_get_str(object text_or_doc, sequence pointer, object defaul
 	return res
 end function
 
+--**
+-- Extract an integer (`int64` / `uint64`) at `pointer` from raw JSON text or a document handle.
+-- Returns `default` if missing or not an integer.
 public function json_get_int(object text_or_doc, sequence pointer, object default = 0, atom flags = 0)
 	sequence r = resolve_ptr_with_doc(text_or_doc, pointer, flags)
 	atom doc = r[1], v = r[2]
@@ -373,6 +606,9 @@ public function json_get_int(object text_or_doc, sequence pointer, object defaul
 	return res
 end function
 
+--**
+-- Extract a number (as `double`) at `pointer` from raw JSON text or a document handle.
+-- Returns `default` if missing or not numeric.
 public function json_get_num(object text_or_doc, sequence pointer, object default = 0, atom flags = 0)
 	sequence r = resolve_ptr_with_doc(text_or_doc, pointer, flags)
 	atom doc = r[1], v = r[2]
@@ -385,6 +621,9 @@ public function json_get_num(object text_or_doc, sequence pointer, object defaul
 	return res
 end function
 
+--**
+-- Extract a boolean (`1`/`0`) at `pointer` from raw JSON text or a document handle.
+-- Returns `default` if missing or not a boolean.
 public function json_get_bool(object text_or_doc, sequence pointer, object default = 0, atom flags = 0)
 	sequence r = resolve_ptr_with_doc(text_or_doc, pointer, flags)
 	atom doc = r[1], v = r[2]
@@ -400,36 +639,84 @@ end function
 -- --------------------------------------------------------------------------
 -- Mutable Builder API
 -- --------------------------------------------------------------------------
+
+--**
+-- Allocate a new empty mutable document handle. Free with `json_mut_free()`.
 public function json_mut_new_doc()
 	return c_func(f_mut_new_doc, {})
 end function
 
+--**
+-- Clone an immutable document into a new mutable document handle. Free with `json_mut_free()`.
 public function json_mut_from_doc(atom doc)
 	return c_func(f_mut_from_doc, {doc})
 end function
 
+--**
+-- Release a mutable document handle created by `json_mut_new_doc()`, `json_mut_from_doc()`,
+-- `json_merge_patch()`, or `json_patch()`. Safe to call with `0`.
 public procedure json_mut_free(atom mdoc)
 	if mdoc != 0 then
 		c_proc(p_mut_free, {mdoc})
 	end if
 end procedure
 
+--**
+-- Return the root mutable value handle of `mdoc`.
 public function json_mut_root(atom mdoc)
 	return c_func(f_mut_root, {mdoc})
 end function
 
+--**
+-- Set the root value handle of mutable document `mdoc`.
 public procedure json_mut_set_root(atom mdoc, atom root)
 	c_proc(p_mut_set_root, {mdoc, root})
 end procedure
 
-public function json_mut_obj(atom mdoc)  return c_func(f_mut_obj, {mdoc}) end function
-public function json_mut_arr(atom mdoc)  return c_func(f_mut_arr, {mdoc}) end function
-public function json_mut_null(atom mdoc) return c_func(f_mut_null, {mdoc}) end function
-public function json_mut_bool(atom mdoc, integer val) return c_func(f_mut_bool, {mdoc, val}) end function
-public function json_mut_int(atom mdoc, atom val)     return c_func(f_mut_int64, {mdoc, val}) end function
-public function json_mut_uint(atom mdoc, atom val)    return c_func(f_mut_uint64, {mdoc, val}) end function
-public function json_mut_num(atom mdoc, atom val)     return c_func(f_mut_double, {mdoc, val}) end function
+--**
+-- Create a new empty mutable object value owned by `mdoc`.
+public function json_mut_obj(atom mdoc)
+	return c_func(f_mut_obj, {mdoc})
+end function
 
+--**
+-- Create a new empty mutable array value owned by `mdoc`.
+public function json_mut_arr(atom mdoc)
+	return c_func(f_mut_arr, {mdoc})
+end function
+
+--**
+-- Create a mutable `null` value owned by `mdoc`.
+public function json_mut_null(atom mdoc)
+	return c_func(f_mut_null, {mdoc})
+end function
+
+--**
+-- Create a mutable boolean value (`val != 0`) owned by `mdoc`.
+public function json_mut_bool(atom mdoc, integer val)
+	return c_func(f_mut_bool, {mdoc, val})
+end function
+
+--**
+-- Create a mutable signed 64-bit integer value owned by `mdoc`.
+public function json_mut_int(atom mdoc, atom val)
+	return c_func(f_mut_int64, {mdoc, val})
+end function
+
+--**
+-- Create a mutable unsigned 64-bit integer value owned by `mdoc`.
+public function json_mut_uint(atom mdoc, atom val)
+	return c_func(f_mut_uint64, {mdoc, val})
+end function
+
+--**
+-- Create a mutable IEEE 754 `double` value owned by `mdoc`.
+public function json_mut_num(atom mdoc, atom val)
+	return c_func(f_mut_double, {mdoc, val})
+end function
+
+--**
+-- Create a mutable UTF-8 string value (copied into `mdoc`, embedded NUL safe).
 public function json_mut_str(atom mdoc, sequence s)
 	atom p = alloc_bytes(s)
 	atom v = c_func(f_mut_str, {mdoc, p, length(s)})
@@ -437,6 +724,8 @@ public function json_mut_str(atom mdoc, sequence s)
 	return v
 end function
 
+--**
+-- Add a mutable value handle to object `obj` under `key`. Returns `1` on success, `0` on failure.
 public function json_mut_obj_add_val(atom mdoc, atom obj, sequence key, atom val)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_val, {mdoc, obj, kp, length(key), val})
@@ -444,6 +733,8 @@ public function json_mut_obj_add_val(atom mdoc, atom obj, sequence key, atom val
 	return ok
 end function
 
+--**
+-- Add a `null` member to object `obj` under `key`. Returns `1` on success, `0` on failure.
 public function json_mut_obj_add_null(atom mdoc, atom obj, sequence key)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_null, {mdoc, obj, kp, length(key)})
@@ -451,6 +742,8 @@ public function json_mut_obj_add_null(atom mdoc, atom obj, sequence key)
 	return ok
 end function
 
+--**
+-- Add a boolean member to object `obj` under `key`. Returns `1` on success, `0` on failure.
 public function json_mut_obj_add_bool(atom mdoc, atom obj, sequence key, integer val)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_bool, {mdoc, obj, kp, length(key), val})
@@ -458,6 +751,8 @@ public function json_mut_obj_add_bool(atom mdoc, atom obj, sequence key, integer
 	return ok
 end function
 
+--**
+-- Add a signed 64-bit integer member to object `obj` under `key`. Returns `1` on success.
 public function json_mut_obj_add_int(atom mdoc, atom obj, sequence key, atom val)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_int64, {mdoc, obj, kp, length(key), val})
@@ -465,6 +760,8 @@ public function json_mut_obj_add_int(atom mdoc, atom obj, sequence key, atom val
 	return ok
 end function
 
+--**
+-- Add an unsigned 64-bit integer member to object `obj` under `key`. Returns `1` on success.
 public function json_mut_obj_add_uint(atom mdoc, atom obj, sequence key, atom val)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_uint64, {mdoc, obj, kp, length(key), val})
@@ -472,6 +769,8 @@ public function json_mut_obj_add_uint(atom mdoc, atom obj, sequence key, atom va
 	return ok
 end function
 
+--**
+-- Add a `double` member to object `obj` under `key`. Returns `1` on success.
 public function json_mut_obj_add_num(atom mdoc, atom obj, sequence key, atom val)
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_double, {mdoc, obj, kp, length(key), val})
@@ -479,6 +778,8 @@ public function json_mut_obj_add_num(atom mdoc, atom obj, sequence key, atom val
 	return ok
 end function
 
+--**
+-- Add a UTF-8 string member (copied into `mdoc`, embedded NUL safe) to `obj`. Returns `1` on success.
 public function json_mut_obj_add_str(atom mdoc, atom obj, sequence key, sequence val)
 	atom kp = alloc_bytes(key)
 	atom vp = alloc_bytes(val)
@@ -488,30 +789,44 @@ public function json_mut_obj_add_str(atom mdoc, atom obj, sequence key, sequence
 	return ok
 end function
 
+--**
+-- Append a mutable value handle to array `arr`. Returns `1` on success, `0` on failure.
 public function json_mut_arr_append_val(atom arr, atom val)
 	return c_func(f_mut_arr_append_val, {arr, val})
 end function
 
+--**
+-- Append `null` to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_null(atom mdoc, atom arr)
 	return c_func(f_mut_arr_append_null, {mdoc, arr})
 end function
 
+--**
+-- Append a boolean value to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_bool(atom mdoc, atom arr, integer val)
 	return c_func(f_mut_arr_append_bool, {mdoc, arr, val})
 end function
 
+--**
+-- Append a signed 64-bit integer value to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_int(atom mdoc, atom arr, atom val)
 	return c_func(f_mut_arr_append_int64, {mdoc, arr, val})
 end function
 
+--**
+-- Append an unsigned 64-bit integer value to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_uint(atom mdoc, atom arr, atom val)
 	return c_func(f_mut_arr_append_uint64, {mdoc, arr, val})
 end function
 
+--**
+-- Append a `double` value to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_num(atom mdoc, atom arr, atom val)
 	return c_func(f_mut_arr_append_double, {mdoc, arr, val})
 end function
 
+--**
+-- Append a UTF-8 string (copied into `mdoc`, embedded NUL safe) to array `arr`. Returns `1` on success.
 public function json_mut_arr_append_str(atom mdoc, atom arr, sequence val)
 	atom vp = alloc_bytes(val)
 	integer ok = c_func(f_mut_arr_append_str, {mdoc, arr, vp, length(val)})
@@ -522,6 +837,16 @@ end function
 -- --------------------------------------------------------------------------
 -- Serialization & Patching
 -- --------------------------------------------------------------------------
+
+--**
+-- Serialize an immutable document handle to a UTF-8 JSON string.
+--
+-- Parameters:
+-- - `doc`: immutable document handle.
+-- - `flags`: optional `EUJSON_WRITE_*` bitmask (default `0`, compact).
+--
+-- Returns:
+-- Serialized JSON string, or `""` on error (check `json_last_error()`).
 public function json_stringify(atom doc, atom flags = 0)
 	if doc = 0 then
 		return ""
@@ -539,6 +864,8 @@ public function json_stringify(atom doc, atom flags = 0)
 	return res
 end function
 
+--**
+-- Serialize a single immutable value handle to a UTF-8 JSON string.
 public function json_val_stringify(atom val, atom flags = 0)
 	if val = 0 then
 		return ""
@@ -556,6 +883,8 @@ public function json_val_stringify(atom val, atom flags = 0)
 	return res
 end function
 
+--**
+-- Serialize a mutable document handle to a UTF-8 JSON string.
 public function json_mut_stringify(atom mdoc, atom flags = 0)
 	if mdoc = 0 then
 		return ""
@@ -573,10 +902,18 @@ public function json_mut_stringify(atom mdoc, atom flags = 0)
 	return res
 end function
 
+--**
+-- Apply an RFC 7386 JSON Merge Patch to `orig_doc`.
+-- Returns a new mutable document handle owned by the caller (free with `json_mut_free()`),
+-- or `0` on failure (check `json_last_error()`).
 public function json_merge_patch(atom orig_doc, atom patch_doc)
 	return c_func(f_merge_patch, {orig_doc, patch_doc})
 end function
 
+--**
+-- Apply an RFC 6902 JSON Patch array to `orig_doc`.
+-- Returns a new mutable document handle owned by the caller (free with `json_mut_free()`),
+-- or `0` on failure (check `json_last_error()`).
 public function json_patch(atom orig_doc, atom patch_doc)
 	return c_func(f_patch, {orig_doc, patch_doc})
 end function

@@ -111,17 +111,18 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           PKG_DIR="pkg/${{ matrix.platform }}"
-          mkdir -p "$PKG_DIR/lib" "$PKG_DIR/include/ext/json" "$PKG_DIR/demo/ext/json" dist
+          mkdir -p "$PKG_DIR/lib" "$PKG_DIR/include/ext/json" "$PKG_DIR/demo/ext/json" "$PKG_DIR/docs/ext/json" dist
           cp -L "build/${{ matrix.platform }}/${{ matrix.lib_file }}" "$PKG_DIR/lib/${{ matrix.lib_file }}"
           cp include/ext/json/*.e "$PKG_DIR/include/ext/json/"
           cp demo/ext/json/* "$PKG_DIR/demo/ext/json/"
+          cp docs/ext/json/* "$PKG_DIR/docs/ext/json/"
           cp THIRD_PARTY_NOTICES.txt "$PKG_DIR/"
 
           ARCHIVE="eu-json-${TAG}-${{ matrix.platform }}.${{ matrix.ext }}"
           if [ "${{ matrix.ext }}" = "tar.gz" ]; then
-            tar -C "$PKG_DIR" -czf "dist/${ARCHIVE}" lib include demo THIRD_PARTY_NOTICES.txt
+            tar -C "$PKG_DIR" -czf "dist/${ARCHIVE}" lib include demo docs THIRD_PARTY_NOTICES.txt
           else
-            (cd "$PKG_DIR" && zip -qr "$GITHUB_WORKSPACE/dist/${ARCHIVE}" lib include demo THIRD_PARTY_NOTICES.txt)
+            (cd "$PKG_DIR" && zip -qr "$GITHUB_WORKSPACE/dist/${ARCHIVE}" lib include demo docs THIRD_PARTY_NOTICES.txt)
           fi
           ls -lh "dist/${ARCHIVE}"
 

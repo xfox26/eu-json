@@ -2,6 +2,12 @@
 
 All notable changes to **eu-json** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Standardized Bundle documentation under `docs/ext/json/` (`README.md`, `THREADING.md`, and auto-generated `API.md` with 99 routines and 48 constants from clean Markdown `--**` docstrings via `~/eu-ecosystem/gen_ext_docs.py`).
+- Updated `.github/workflows/release.yml` to include `docs/ext/json/` in all 6 platform archives per `SPEC_BUNDLE.md`.
+
 ## [0.1.0] - 2026-12-19
 
 First official release — pilot extension for the **Threaded Euphoria Bundle**.

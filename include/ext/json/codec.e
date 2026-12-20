@@ -1,43 +1,26 @@
 -- Layer 1 (Simple) & Layer 2 (Strict Typed) JSON Codec for Euphoria.
---
--- Layer 1 — Simple ("Euphoria style", see RISK-031):
---   json_decode(text, flags=0)    -> std/map.e for objects (supports map:get /
---                                    map:nested_get), plain sequences for arrays,
---                                    UTF-8 strings, numbers, 1/0 bools, JSON_NULL.
---   json_encode(val, pretty=0)    -> encodes plain sequences/strings/numbers and
---                                    typed nodes ({JSON_OBJECT,...}, etc.).
---   json_encode_map(m, pretty=0)  -> encodes a flat std/map.e without ambiguous
---                                    handle recursion (see note below).
---   json_get(text_or_doc, ptr, default=JSON_NULL, flags=0)
---
--- Layer 2 — Strict Typed (100% lossless round-trip AND thread-safe pure sequences):
---   json_decode_typed(text, flags=0) -> {JSON_OBJECT, {{k,v},...}}, {JSON_ARRAY, {...}},
---                                       JSON_TRUE, JSON_FALSE, JSON_NULL, atoms, strings.
---   json_encode_typed(val, pretty=0) -> treats every bare sequence (including {} and
---                                       control bytes) as a UTF-8 string.
---
--- Important std/map.e note (RISK-032):
---   std/map.e handles are plain positive integers (1, 2, 3, ...) indexing
---   thread-local eumem:ram_space. Therefore:
---   1. Never auto-detect map:map(x) recursively on arbitrary integers (1 collides
---      with the first allocated map and causes infinite recursion!).
---   2. Never pass std/map.e handles across threads or into shared_freeze().
---      Use json_decode_typed() / json_encode_typed() (or json_threaded.e) for
---      lossless nested round-trips and cross-thread data sharing.
 
 namespace json_codec
 
 include std/map.e
 include ext/json/doc.e
 
--- Non-colliding sentinels and tags for strict round-trip & null distinction
+-- Non-colliding sentinels and tags for strict round-trip & null distinction.
 public constant
+	-- Sentinel representing JSON `null` (use `is_json_null(x)` to test).
 	JSON_NULL   = {-91234567, 0},
+	-- Sentinel representing JSON `true` in typed mode.
 	JSON_TRUE   = {-91234567, 1},
+	-- Sentinel representing JSON `false` in typed mode.
 	JSON_FALSE  = {-91234567, 2},
+	-- Tag for typed object nodes: `{JSON_OBJECT, {{key, val}, ...}}`.
 	JSON_OBJECT = -91234568,
+	-- Tag for typed array nodes: `{JSON_ARRAY, {elem1, elem2, ...}}`.
 	JSON_ARRAY  = -91234569
 
+--**
+-- Return `1` if `x` is the `JSON_NULL` sentinel, else `0`.
+-- Safely handles empty and 1-element sequences.
 public function is_json_null(object x)
 	if sequence(x) and equal(x, JSON_NULL) then
 		return 1
@@ -45,6 +28,8 @@ public function is_json_null(object x)
 	return 0
 end function
 
+--**
+-- Return `1` if `x` is either `JSON_TRUE` or `JSON_FALSE`, else `0`.
 public function is_json_bool(object x)
 	if sequence(x) and (equal(x, JSON_TRUE) or equal(x, JSON_FALSE)) then
 		return 1
@@ -52,6 +37,8 @@ public function is_json_bool(object x)
 	return 0
 end function
 
+--**
+-- Return `1` if `x` is a typed JSON object node `{JSON_OBJECT, pairs}`, else `0`.
 public function is_json_object(object x)
 	if sequence(x) and length(x) = 2 and equal(x[1], JSON_OBJECT) and sequence(x[2]) then
 		return 1
@@ -59,6 +46,8 @@ public function is_json_object(object x)
 	return 0
 end function
 
+--**
+-- Return `1` if `x` is a typed JSON array node `{JSON_ARRAY, items}`, else `0`.
 public function is_json_array(object x)
 	if sequence(x) and length(x) = 2 and equal(x[1], JSON_ARRAY) and sequence(x[2]) then
 		return 1
@@ -80,6 +69,14 @@ end function
 -- --------------------------------------------------------------------------
 -- Decoding (C yyjson_val -> Euphoria)
 -- --------------------------------------------------------------------------
+
+--**
+-- Recursively decode an immutable value handle using simple Layer 1 representation:
+-- `std/map.e` for objects, plain sequences for arrays, UTF-8 strings, numbers,
+-- `1`/`0` booleans, and `JSON_NULL`.
+--
+-- Note: `std/map.e` handles live in thread-local `eumem:ram_space` and must not
+-- be shared across threads. Use `json_decode_val_typed()` for cross-thread sharing.
 public function json_decode_val(atom val)
 	if val = 0 then
 		return JSON_NULL
@@ -132,6 +129,18 @@ public function json_decode_val(atom val)
 	end switch
 end function
 
+--**
+-- Decode a UTF-8 JSON (or JSON5) string into ergonomic Layer 1 Euphoria values.
+--
+-- Objects become `std/map.e` maps (`map:get`, `map:nested_get`), arrays become plain
+-- sequences, booleans become `1`/`0`, and `null` becomes `JSON_NULL`.
+--
+-- Parameters:
+-- - `text`: UTF-8 JSON (or JSON5) input string.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+--
+-- Returns:
+-- Decoded value, or `JSON_NULL` on parse error (check `json_last_error()`).
 public function json_decode(sequence text, atom flags = 0)
 	atom doc = json_parse(text, flags)
 	if doc = 0 then
@@ -142,6 +151,10 @@ public function json_decode(sequence text, atom flags = 0)
 	return res
 end function
 
+--**
+-- Recursively decode an immutable value handle using strict, lossless, thread-safe
+-- Layer 2 representation (`{JSON_OBJECT, pairs}`, `{JSON_ARRAY, items}`, `JSON_TRUE`,
+-- `JSON_FALSE`, `JSON_NULL`, atoms, and plain UTF-8 strings).
 public function json_decode_val_typed(atom val)
 	if val = 0 then
 		return JSON_NULL
@@ -199,6 +212,16 @@ public function json_decode_val_typed(atom val)
 	end switch
 end function
 
+--**
+-- Decode a UTF-8 JSON (or JSON5) string into strict typed pure Euphoria sequences
+-- suitable for lossless round-tripping and cross-thread sharing (`shared_freeze()`).
+--
+-- Parameters:
+-- - `text`: UTF-8 JSON (or JSON5) input string.
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+--
+-- Returns:
+-- Typed value tree, or `JSON_NULL` on parse error (check `json_last_error()`).
 public function json_decode_typed(sequence text, atom flags = 0)
 	atom doc = json_parse(text, flags)
 	if doc = 0 then
@@ -209,8 +232,23 @@ public function json_decode_typed(sequence text, atom flags = 0)
 	return res
 end function
 
--- Layer 1 convenience: resolve JSON Pointer on raw JSON text or doc handle
--- and decode the matched value using simple Layer-1 decoding.
+--**
+-- Resolve an RFC 6901 JSON Pointer on either raw JSON text or a document handle
+-- and decode the matched value using simple Layer 1 decoding.
+--
+-- Parameters:
+-- - `text_or_doc`: UTF-8 JSON string or document handle from `json_parse()`.
+-- - `pointer`: JSON Pointer path, e.g. `"/users/0/name"`.
+-- - `default`: returned when parsing fails or `pointer` does not exist.
+-- - `flags`: optional `EUJSON_READ_*` bitmask when passing raw text (default `0`).
+--
+-- Returns:
+-- Decoded value at `pointer`, or `default` if absent.
+--
+-- Example:
+-- ```euphoria
+-- sequence name = json_get(`{"users":[{"name":"Alice"}]}`, "/users/0/name", "anon")
+-- ```
 public function json_get(object text_or_doc, sequence pointer, object default = JSON_NULL, atom flags = 0)
 	atom doc = 0
 	integer owns = 0
@@ -299,6 +337,19 @@ function build_mut_val(atom mdoc, object val, integer strict_typed)
 	end if
 end function
 
+--**
+-- Encode plain Euphoria values or typed JSON nodes to a UTF-8 JSON string.
+--
+-- Bare `{}` encodes as `[]`. Never calls `map:map()` recursively on integer atoms
+-- (avoiding `std/map.e` handle collisions with `1, 2, 3, ...`). Use `json_encode_map()`
+-- for flat maps or `json_encode_typed()` for nested strict round-trips.
+--
+-- Parameters:
+-- - `val`: Euphoria value or typed node to serialize.
+-- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
+--
+-- Returns:
+-- Serialized JSON string.
 public function json_encode(object val, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then
@@ -311,8 +362,16 @@ public function json_encode(object val, atom pretty = 0)
 	return res
 end function
 
--- Encode a flat std/map.e object cleanly without recursive map:map() handle ambiguity.
--- Values may be scalars, strings, arrays, JSON_NULL/TRUE/FALSE, or typed {JSON_OBJECT/ARRAY,...}.
+--**
+-- Encode a flat `std/map.e` object safely without ambiguous recursive `map:map()` checks.
+-- Values may be scalars, strings, arrays, `JSON_NULL`/`TRUE`/`FALSE`, or typed nodes.
+--
+-- Parameters:
+-- - `m`: `std/map.e` map handle.
+-- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
+--
+-- Returns:
+-- Serialized JSON object string.
 public function json_encode_map(map:map m, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then
@@ -331,6 +390,17 @@ public function json_encode_map(map:map m, atom pretty = 0)
 	return res
 end function
 
+--**
+-- Strictly encode a typed value tree produced by `json_decode_typed()`.
+-- Every bare sequence (including `{}` and control bytes) is encoded as a UTF-8 string,
+-- guaranteeing 100% lossless round-tripping.
+--
+-- Parameters:
+-- - `val`: typed JSON value tree.
+-- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
+--
+-- Returns:
+-- Serialized JSON string.
 public function json_encode_typed(object val, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then
