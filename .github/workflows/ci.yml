@@ -63,9 +63,11 @@ jobs:
             -o /tmp/teu.tar.gz
           tar -xzf /tmp/teu.tar.gz -C /tmp/teu
           EUI_PATH=$(find /tmp/teu -type f -name eui | head -n1)
+          EUA_PATH=$(find /tmp/teu -type f -name eu.a | head -n1)
           TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
           echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
-          echo "Found Threaded Euphoria at $TEU_ROOT"
+          echo "TEU_EUA=$EUA_PATH" >> "$GITHUB_ENV"
+          echo "Found Threaded Euphoria at $TEU_ROOT (eu.a: $EUA_PATH)"
 
       - name: Run Euphoria test suites (eui & euc) & demo smoke
         run: |
@@ -84,7 +86,7 @@ jobs:
           for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
             echo "--- euc: $t ---"
             OUT="build/$(basename "$t" .e)"
-            "$EUC" -batch -i include -i "$TEU_ROOT/include" -o "$OUT" "$t"
+            "$EUC" -batch -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
             "./$OUT"
           done
 
@@ -110,16 +112,16 @@ jobs:
           fi
 
       - name: Download Threaded Euphoria (Windows x64)
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p /tmp/teu
-          curl -fsSL "https://github.com/xfox26/threaded_euphoria/releases/download/${TEU_TAG}/${TEU_WIN_X64_ASSET}" \
-            -o /tmp/teu.zip
-          unzip -q /tmp/teu.zip -d /tmp/teu
-          EUI_PATH=$(find /tmp/teu -type f -name eui.exe | head -n1)
-          TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
-          echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
-          echo "Found Threaded Euphoria at $TEU_ROOT"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\teu" | Out-Null
+          $zip = "$env:RUNNER_TEMP\teu.zip"
+          Invoke-WebRequest -Uri "https://github.com/xfox26/threaded_euphoria/releases/download/$env:TEU_TAG/$env:TEU_WIN_X64_ASSET" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\teu" -Force
+          $eui = Get-ChildItem -Path "$env:RUNNER_TEMP\teu" -Recurse -Filter "eui.exe" | Select-Object -First 1
+          $teuRoot = Split-Path (Split-Path $eui.FullName -Parent) -Parent
+          "TEU_ROOT=$teuRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Found Threaded Euphoria at $teuRoot"
 
       - name: Run Euphoria test suites & demos (Windows eui.exe)
         shell: bash

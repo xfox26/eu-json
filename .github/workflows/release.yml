@@ -31,7 +31,7 @@ jobs:
             system_name: Linux
             processor: i686
             lib_file: libeujson.so
-            apt_pkg: gcc-i686-linux-gnu
+            apt_pkg: "gcc-i686-linux-gnu libc6-dev-i386-cross"
             ext: tar.gz
           - platform: linux-arm64
             os: linux
@@ -40,7 +40,7 @@ jobs:
             system_name: Linux
             processor: aarch64
             lib_file: libeujson.so
-            apt_pkg: gcc-aarch64-linux-gnu
+            apt_pkg: "gcc-aarch64-linux-gnu libc6-dev-arm64-cross"
             ext: tar.gz
           - platform: linux-arm
             os: linux
@@ -49,7 +49,7 @@ jobs:
             system_name: Linux
             processor: armv7l
             lib_file: libeujson.so
-            apt_pkg: gcc-arm-linux-gnueabihf
+            apt_pkg: "gcc-arm-linux-gnueabihf libc6-dev-armhf-cross"
             ext: tar.gz
           - platform: windows-x64
             os: windows
