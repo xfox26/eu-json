@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TEU_TAG: v4.2.0-threaded.3
+  TEU_LINUX_X64_ASSET: threaded-euphoria-4.2.0-linux-x64-bbbd19a.tar.gz
+  TEU_WIN_X64_ASSET: threaded-euphoria-4.2.0-windows-x64-bbbd19a.zip
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc libc6-dev
+
+      - name: Build & test Release
+        run: |
+          cmake -S c_src -B build/linux-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/linux-x64 -j2
+          ctest --test-dir build/linux-x64 --output-on-failure
+          echo "=== Shared library dependencies ==="
+          ldd build/linux-x64/libeujson.so
+          echo "=== Exported symbols check (must be eujson_* only) ==="
+          TOTAL=$(nm -D --defined-only build/linux-x64/libeujson.so | grep -c ' T ')
+          EUJ=$(nm -D --defined-only build/linux-x64/libeujson.so | grep ' T ' | grep -c ' eujson_')
+          echo "total=$TOTAL eujson=$EUJ"
+          test "$TOTAL" -eq "$EUJ"
+
+      - name: Build & test ASan + UBSan
+        run: |
+          cmake -S c_src -B build/linux-x64-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEUJSON_ENABLE_ASAN=ON \
+            -DEUJSON_YYJSON_DIR=build/linux-x64/_deps/yyjson-src
+          cmake --build build/linux-x64-asan -j2
+          ctest --test-dir build/linux-x64-asan --output-on-failure
+
+      - name: Build & test TSan
+        run: |
+          cmake -S c_src -B build/linux-x64-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEUJSON_ENABLE_TSAN=ON \
+            -DEUJSON_YYJSON_DIR=build/linux-x64/_deps/yyjson-src
+          cmake --build build/linux-x64-tsan -j2
+          setarch x86_64 -R ctest --test-dir build/linux-x64-tsan --output-on-failure
+
+      - name: Download Threaded Euphoria (Linux x64)
+        run: |
+          mkdir -p /tmp/teu
+          curl -fsSL "https://github.com/xfox26/threaded_euphoria/releases/download/${TEU_TAG}/${TEU_LINUX_X64_ASSET}" \
+            -o /tmp/teu.tar.gz
+          tar -xzf /tmp/teu.tar.gz -C /tmp/teu
+          EUI_PATH=$(find /tmp/teu -type f -name eui | head -n1)
+          TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
+          echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
+          echo "Found Threaded Euphoria at $TEU_ROOT"
+
+      - name: Run Euphoria test suites (eui & euc) & demo smoke
+        run: |
+          mkdir -p lib
+          cp -L build/linux-x64/libeujson.so lib/libeujson.so
+          EUI="$TEU_ROOT/bin/eui"
+          EUC="$TEU_ROOT/bin/euc"
+          for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
+            echo "--- eui: $t ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t"
+          done
+          for d in demo/ext/json/*.ex; do
+            echo "--- demo: $d ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+          done
+          for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
+            echo "--- euc: $t ---"
+            OUT="build/$(basename "$t" .e)"
+            "$EUC" -batch -i include -i "$TEU_ROOT/include" -o "$OUT" "$t"
+            "./$OUT"
+          done
+
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cross-compile Windows x64 DLL with MinGW
+        shell: bash
+        run: |
+          cmake -S c_src -B build/windows-x64 -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Windows \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/windows-x64 -j2
+          ctest --test-dir build/windows-x64 --output-on-failure
+          echo "=== DLL imports ==="
+          objdump -p build/windows-x64/eujson.dll | grep "DLL Name:"
+          if objdump -p build/windows-x64/eujson.dll | grep -qi "libgcc"; then
+            echo "ERROR: eujson.dll must not depend on libgcc DLL!"
+            exit 1
+          fi
+
+      - name: Download Threaded Euphoria (Windows x64)
+        shell: bash
+        run: |
+          mkdir -p /tmp/teu
+          curl -fsSL "https://github.com/xfox26/threaded_euphoria/releases/download/${TEU_TAG}/${TEU_WIN_X64_ASSET}" \
+            -o /tmp/teu.zip
+          unzip -q /tmp/teu.zip -d /tmp/teu
+          EUI_PATH=$(find /tmp/teu -type f -name eui.exe | head -n1)
+          TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
+          echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
+          echo "Found Threaded Euphoria at $TEU_ROOT"
+
+      - name: Run Euphoria test suites & demos (Windows eui.exe)
+        shell: bash
+        run: |
+          mkdir -p lib
+          cp build/windows-x64/eujson.dll lib/eujson.dll
+          EUI="$TEU_ROOT/bin/eui.exe"
+          for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
+            echo "--- eui.exe: $t ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$t"
+          done
+          for d in demo/ext/json/*.ex; do
+            echo "--- demo: $d ---"
+            "$EUI" -batch -i include -i "$TEU_ROOT/include" "$d"
+          done
