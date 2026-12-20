@@ -86,7 +86,7 @@ jobs:
           for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
             echo "--- euc: $t ---"
             OUT="build/$(basename "$t" .e)"
-            "$EUC" -batch -eudir "$TEU_ROOT" -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
+            "$EUC" -batch -eudir "$TEU_ROOT" -extra-cflags -std=gnu17 -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
             "./$OUT"
           done
 
