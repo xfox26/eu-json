@@ -1,4 +1,24 @@
--- Layer 1 (Simple) & Layer 2 (Strict Typed) JSON Codec for Euphoria.
+--**
+-- **Layer 1 (Simple) & Layer 2 (Strict Typed) JSON Codec** (`namespace json_codec`).
+--
+-- - **Layer 1 — Simple ("Euphoria style"):**
+--   `json_decode()` maps JSON objects to `std/map.e` (`map:get`, `map:nested_get`),
+--   arrays to plain sequences, booleans to `1`/`0`, and `null` to `JSON_NULL`
+--   (checked via `is_json_null()`). Pair with `json_get()` for direct RFC 6901
+--   lookups, `json_encode()` for plain sequences/scalars/typed nodes, and
+--   `json_encode_map()` for flat `std/map.e` objects.
+-- - **Layer 2 — Strict Typed (lossless & thread-safe):**
+--   `json_decode_typed()` and `json_encode_typed()` use pure Euphoria sequences
+--   with non-colliding sentinels (`JSON_NULL`, `JSON_TRUE`, `JSON_FALSE`,
+--   `JSON_OBJECT`, `JSON_ARRAY`). They distinguish `""`, `[]`, `{}`, control bytes,
+--   embedded `\0`, booleans, and `null` with 100% lossless round-tripping and can
+--   safely cross thread boundaries or enter `shared_freeze()`.
+--
+-- **Important `std/map.e` caveats:**
+-- `std/map.e` handles are positive integers (`1, 2, 3, ...`) stored in
+-- thread-local `eumem:ram_space`. Do **not** pass them across threads and do
+-- **not** rely on recursive `map:map()` detection over integer values (the
+-- number `1` collides with the first allocated map handle).
 
 namespace json_codec
 
@@ -7,20 +27,25 @@ include ext/json/doc.e
 
 -- Non-colliding sentinels and tags for strict round-trip & null distinction.
 public constant
-	-- Sentinel representing JSON `null` (use `is_json_null(x)` to test).
+	-- Sentinel representing JSON `null` in both Layer 1 and Layer 2 (always test with `is_json_null(x)`).
 	JSON_NULL   = {-91234567, 0},
-	-- Sentinel representing JSON `true` in typed mode.
+	-- Sentinel representing JSON `true` in strict typed mode (`json_decode_typed()`).
 	JSON_TRUE   = {-91234567, 1},
-	-- Sentinel representing JSON `false` in typed mode.
+	-- Sentinel representing JSON `false` in strict typed mode (`json_decode_typed()`).
 	JSON_FALSE  = {-91234567, 2},
-	-- Tag for typed object nodes: `{JSON_OBJECT, {{key, val}, ...}}`.
+	-- Tag for strict typed object nodes: `{JSON_OBJECT, {{key, val}, ...}}`.
 	JSON_OBJECT = -91234568,
-	-- Tag for typed array nodes: `{JSON_ARRAY, {elem1, elem2, ...}}`.
+	-- Tag for strict typed array nodes: `{JSON_ARRAY, {elem1, elem2, ...}}`.
 	JSON_ARRAY  = -91234569
 
 --**
 -- Return `1` if `x` is the `JSON_NULL` sentinel, else `0`.
--- Safely handles empty and 1-element sequences.
+--
+-- Parameters:
+-- - `x`: any Euphoria object (safe on empty sequences, 1-byte sequences, strings like `"null"`, `0`, and atoms).
+--
+-- Returns:
+-- `1` if `x` equals `JSON_NULL`, otherwise `0`.
 public function is_json_null(object x)
 	if sequence(x) and equal(x, JSON_NULL) then
 		return 1
@@ -30,6 +55,12 @@ end function
 
 --**
 -- Return `1` if `x` is either `JSON_TRUE` or `JSON_FALSE`, else `0`.
+--
+-- Parameters:
+-- - `x`: any Euphoria object (safe on atoms and short sequences).
+--
+-- Returns:
+-- `1` if `x` is a strict typed boolean sentinel, otherwise `0`.
 public function is_json_bool(object x)
 	if sequence(x) and (equal(x, JSON_TRUE) or equal(x, JSON_FALSE)) then
 		return 1
@@ -38,7 +69,13 @@ public function is_json_bool(object x)
 end function
 
 --**
--- Return `1` if `x` is a typed JSON object node `{JSON_OBJECT, pairs}`, else `0`.
+-- Return `1` if `x` is a strict typed JSON object node `{JSON_OBJECT, pairs}`, else `0`.
+--
+-- Parameters:
+-- - `x`: any Euphoria object.
+--
+-- Returns:
+-- `1` if `x` is a 2-element sequence starting with `JSON_OBJECT` and followed by a pairs sequence, otherwise `0`.
 public function is_json_object(object x)
 	if sequence(x) and length(x) = 2 and equal(x[1], JSON_OBJECT) and sequence(x[2]) then
 		return 1
@@ -47,7 +84,13 @@ public function is_json_object(object x)
 end function
 
 --**
--- Return `1` if `x` is a typed JSON array node `{JSON_ARRAY, items}`, else `0`.
+-- Return `1` if `x` is a strict typed JSON array node `{JSON_ARRAY, items}`, else `0`.
+--
+-- Parameters:
+-- - `x`: any Euphoria object.
+--
+-- Returns:
+-- `1` if `x` is a 2-element sequence starting with `JSON_ARRAY` and followed by an items sequence, otherwise `0`.
 public function is_json_array(object x)
 	if sequence(x) and length(x) = 2 and equal(x[1], JSON_ARRAY) and sequence(x[2]) then
 		return 1
@@ -71,9 +114,15 @@ end function
 -- --------------------------------------------------------------------------
 
 --**
--- Recursively decode an immutable value handle using simple Layer 1 representation:
+-- Recursively decode an immutable value handle using **Layer 1** simple representation:
 -- `std/map.e` for objects, plain sequences for arrays, UTF-8 strings, numbers,
 -- `1`/`0` booleans, and `JSON_NULL`.
+--
+-- Parameters:
+-- - `val`: immutable value handle (e.g. from `json_root()` or `json_ptr_get()`).
+--
+-- Returns:
+-- Decoded Euphoria value, or `JSON_NULL` if `val` is `0` or JSON `null`.
 --
 -- Note: `std/map.e` handles live in thread-local `eumem:ram_space` and must not
 -- be shared across threads. Use `json_decode_val_typed()` for cross-thread sharing.
@@ -130,17 +179,24 @@ public function json_decode_val(atom val)
 end function
 
 --**
--- Decode a UTF-8 JSON (or JSON5) string into ergonomic Layer 1 Euphoria values.
+-- Decode a UTF-8 JSON (or JSON5) string into ergonomic **Layer 1** Euphoria values.
 --
 -- Objects become `std/map.e` maps (`map:get`, `map:nested_get`), arrays become plain
 -- sequences, booleans become `1`/`0`, and `null` becomes `JSON_NULL`.
 --
 -- Parameters:
 -- - `text`: UTF-8 JSON (or JSON5) input string.
--- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`, strict RFC 8259).
 --
 -- Returns:
--- Decoded value, or `JSON_NULL` on parse error (check `json_last_error()`).
+-- Decoded value, or `JSON_NULL` on parse error (check `json_last_error()` to
+-- distinguish a syntax error from a valid JSON `null`).
+--
+-- Example:
+-- ```euphoria
+-- map:map cfg = json_decode(`{"host":"localhost","port":8080}`)
+-- puts(1, map:get(cfg, "host") & "\n")
+-- ```
 public function json_decode(sequence text, atom flags = 0)
 	atom doc = json_parse(text, flags)
 	if doc = 0 then
@@ -153,8 +209,14 @@ end function
 
 --**
 -- Recursively decode an immutable value handle using strict, lossless, thread-safe
--- Layer 2 representation (`{JSON_OBJECT, pairs}`, `{JSON_ARRAY, items}`, `JSON_TRUE`,
--- `JSON_FALSE`, `JSON_NULL`, atoms, and plain UTF-8 strings).
+-- **Layer 2** representation (`{JSON_OBJECT, pairs}`, `{JSON_ARRAY, items}`,
+-- `JSON_TRUE`, `JSON_FALSE`, `JSON_NULL`, atoms, and plain UTF-8 strings).
+--
+-- Parameters:
+-- - `val`: immutable value handle (e.g. from `json_root()` or `json_ptr_get()`).
+--
+-- Returns:
+-- Pure Euphoria typed value tree, or `JSON_NULL` if `val` is `0` or JSON `null`.
 public function json_decode_val_typed(atom val)
 	if val = 0 then
 		return JSON_NULL
@@ -222,6 +284,12 @@ end function
 --
 -- Returns:
 -- Typed value tree, or `JSON_NULL` on parse error (check `json_last_error()`).
+--
+-- Example:
+-- ```euphoria
+-- object tree = json_decode_typed(`{"empty":"","arr":[],"nul":"a\u0000b"}`)
+-- sequence out = json_encode_typed(tree)
+-- ```
 public function json_decode_typed(sequence text, atom flags = 0)
 	atom doc = json_parse(text, flags)
 	if doc = 0 then
@@ -234,12 +302,12 @@ end function
 
 --**
 -- Resolve an RFC 6901 JSON Pointer on either raw JSON text or a document handle
--- and decode the matched value using simple Layer 1 decoding.
+-- and decode the matched value using simple **Layer 1** decoding.
 --
 -- Parameters:
 -- - `text_or_doc`: UTF-8 JSON string or document handle from `json_parse()`.
--- - `pointer`: JSON Pointer path, e.g. `"/users/0/name"`.
--- - `default`: returned when parsing fails or `pointer` does not exist.
+-- - `pointer`: JSON Pointer path, e.g. `"/users/0/name"` (use `~0` for `~`, `~1` for `/`).
+-- - `default`: returned when parsing fails or `pointer` does not exist (default `JSON_NULL`).
 -- - `flags`: optional `EUJSON_READ_*` bitmask when passing raw text (default `0`).
 --
 -- Returns:
@@ -338,7 +406,7 @@ function build_mut_val(atom mdoc, object val, integer strict_typed)
 end function
 
 --**
--- Encode plain Euphoria values or typed JSON nodes to a UTF-8 JSON string.
+-- Encode plain Euphoria values or typed JSON nodes to a UTF-8 JSON string (**Layer 1**).
 --
 -- Bare `{}` encodes as `[]`. Never calls `map:map()` recursively on integer atoms
 -- (avoiding `std/map.e` handle collisions with `1, 2, 3, ...`). Use `json_encode_map()`
@@ -349,7 +417,7 @@ end function
 -- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
 --
 -- Returns:
--- Serialized JSON string.
+-- Serialized JSON string, or `""` on allocation/serialization error.
 public function json_encode(object val, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then
@@ -371,7 +439,7 @@ end function
 -- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
 --
 -- Returns:
--- Serialized JSON object string.
+-- Serialized JSON object string, or `""` on allocation/serialization error.
 public function json_encode_map(map:map m, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then
@@ -391,7 +459,7 @@ public function json_encode_map(map:map m, atom pretty = 0)
 end function
 
 --**
--- Strictly encode a typed value tree produced by `json_decode_typed()`.
+-- Strictly encode a typed value tree produced by `json_decode_typed()` (**Layer 2**).
 -- Every bare sequence (including `{}` and control bytes) is encoded as a UTF-8 string,
 -- guaranteeing 100% lossless round-tripping.
 --
@@ -400,7 +468,7 @@ end function
 -- - `pretty`: `0` (compact), `2` (2-space indent), `1`/`4` (4-space indent), or raw `EUJSON_WRITE_*` flags.
 --
 -- Returns:
--- Serialized JSON string.
+-- Serialized JSON string, or `""` on allocation/serialization error.
 public function json_encode_typed(object val, atom pretty = 0)
 	atom mdoc = json_mut_new_doc()
 	if mdoc = 0 then

@@ -1,4 +1,15 @@
--- Parallel JSON / NDJSON helpers integrated with std/thread.e.
+--**
+-- **Threaded Layer** — Parallel JSON / NDJSON helpers integrated with `std/thread.e`
+-- (`namespace json_threaded`).
+--
+-- All parallel routines decode into pure immutable typed Euphoria sequences
+-- (`json_decode_val_typed()`), never `std/map.e` handles, so values are 100% safe
+-- to return across worker threads and store in `shared_freeze()`.
+--
+-- Routines:
+-- - `json_parse_batch_parallel()` — chunked `pool_map()` batch parser preserving order.
+-- - `json_parse_ndjson_parallel()` — splits LF/CRLF NDJSON lines and parses in parallel.
+-- - `json_load_frozen()` — parses a file once and freezes it for zero-copy concurrent reads.
 
 namespace json_threaded
 
@@ -27,12 +38,13 @@ end function
 --**
 -- Parse a batch of JSON strings in parallel using a chunked `std/thread.e` worker pool.
 --
--- All workers decode into pure immutable typed sequences (`json_decode_val_typed()`),
--- never `std/map.e` handles. Results preserve the exact original order of `texts`.
+-- Input items are partitioned into worker-sized chunks (batches `< 16` items or
+-- `num_workers = 1` execute inline to avoid thread spawn overhead). Results always
+-- preserve the exact original order of `texts`.
 --
 -- Parameters:
 -- - `texts`: sequence of UTF-8 JSON (or JSON5) strings.
--- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
+-- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`, strict RFC 8259).
 -- - `num_workers`: worker count (`0` uses `thread_cpu_count()`).
 --
 -- Returns:
@@ -112,12 +124,17 @@ end function
 -- and parse them in parallel using `json_parse_batch_parallel()`.
 --
 -- Parameters:
--- - `text`: UTF-8 NDJSON string.
+-- - `text`: UTF-8 NDJSON string (blank lines and `\r\n` endings are handled cleanly).
 -- - `flags`: optional `EUJSON_READ_*` bitmask (default `0`).
 -- - `num_workers`: worker count (`0` uses `thread_cpu_count()`).
 --
 -- Returns:
 -- Sequence of `{1, typed_value}` or `{0, {code, msg, line, col}}` matching each non-empty line.
+--
+-- Example:
+-- ```euphoria
+-- sequence rows = json_parse_ndjson_parallel("{\"id\":1}\n{\"id\":2}\n", 0, 4)
+-- ```
 public function json_parse_ndjson_parallel(sequence text, atom flags = 0, integer num_workers = 0)
 	sequence lines = split_nonempty_lines(text)
 	return json_parse_batch_parallel(lines, flags, num_workers)

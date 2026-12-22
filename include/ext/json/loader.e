@@ -1,12 +1,15 @@
--- Shared-library loader for eu-json.
--- Adapted from /home/doug/eu-ecosystem/LOADER_TEMPLATE.e.
--- Search order:
---   1. <eu_root>/lib/<name>   (Bundle zero-config, relative to executable)
---   2. $EUDIR/lib/<name>      (if EUDIR is set)
---   3. ./lib/<name>           (local repo / development checkout)
---   4. <name>                 (OS standard library search path)
+--**
+-- **Low-level Native Library Loader** (`namespace eujson_loader`).
 --
--- Thread-safety note: never calls SetDllDirectoryW (global mutable state).
+-- Adapted from `LOADER_TEMPLATE.e`. Locates `libeujson.so` (Linux) or `eujson.dll`
+-- (Windows) without calling `SetDllDirectoryW` (thread-unsafe global state):
+-- 1. `<eu_root>/lib/<name>` (Bundle zero-config, relative to executable)
+-- 2. `$EUDIR/lib/<name>` (when `EUDIR` is set)
+-- 3. `./lib/<name>` (local repository / development checkout)
+-- 4. `<name>` (OS standard library search path)
+--
+-- Public state variable:
+-- - `eujson_dll` (`public atom`, initial `0`): cached native DLL/SO handle returned by `get_eujson_dll()`.
 
 namespace eujson_loader
 
@@ -23,9 +26,9 @@ ifdef BITS64 then
 		EU_C_SIZE_T = C_POINTER,
 		-- Exact 64-bit unsigned integer (avoids missing `C_ULONGLONG` on older 4.2 installs).
 		EU_C_UINT64 = C_POINTER,
-		-- Byte width of `size_t`.
+		-- Byte width of `size_t` (`8` on `BITS64`, `4` on `BITS32`).
 		EU_SIZE_T_BYTES = 8,
-		-- Byte width of a C pointer.
+		-- Byte width of a C pointer (`8` on `BITS64`, `4` on `BITS32`).
 		EU_PTR_BYTES = 8
 elsedef
 	public constant
@@ -33,14 +36,20 @@ elsedef
 		EU_C_SIZE_T = C_UINT,
 		-- 64-bit integer type on 32-bit platforms.
 		EU_C_UINT64 = C_LONGLONG,
-		-- Byte width of `size_t`.
+		-- Byte width of `size_t` (`4` on `BITS32`).
 		EU_SIZE_T_BYTES = 4,
-		-- Byte width of a C pointer.
+		-- Byte width of a C pointer (`4` on `BITS32`).
 		EU_PTR_BYTES = 4
 end ifdef
 
 --**
 -- Read an unsigned `size_t` value from raw memory address `ptr`.
+--
+-- Parameters:
+-- - `ptr`: valid memory address pointing to a C `size_t` (`8` bytes on 64-bit, `4` bytes on 32-bit).
+--
+-- Returns:
+-- Unsigned integer value read from `ptr`.
 public function peek_size_t(atom ptr)
 	ifdef BITS64 then
 		return peek8u(ptr)
@@ -51,6 +60,10 @@ end function
 
 --**
 -- Write an unsigned `size_t` value to raw memory address `ptr`.
+--
+-- Parameters:
+-- - `ptr`: valid memory address with space for a C `size_t`.
+-- - `val`: unsigned integer value to store.
 public procedure poke_size_t(atom ptr, atom val)
 	ifdef BITS64 then
 		poke8(ptr, val)
@@ -61,6 +74,12 @@ end procedure
 
 --**
 -- Read a pointer-width unsigned integer from raw memory address `ptr`.
+--
+-- Parameters:
+-- - `ptr`: valid memory address pointing to a C pointer (`8` bytes on 64-bit, `4` bytes on 32-bit).
+--
+-- Returns:
+-- Pointer value as an unsigned atom.
 public function peek_ptr(atom ptr)
 	ifdef BITS64 then
 		return peek8u(ptr)
@@ -106,6 +125,13 @@ end function
 -- Locate and open a shared library using the canonical zero-config Bundle search order
 -- (`<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
 -- Never calls `SetDllDirectoryW`.
+--
+-- Parameters:
+-- - `candidates`: sequence of library filenames to try (e.g. `{"libeujson.so", "libeujson.so.0"}`).
+-- - `display_name`: human-readable extension name (reserved for diagnostics).
+--
+-- Returns:
+-- Non-zero DLL handle from `open_dll()` on success, or `0` if none could be loaded.
 public function load_ext_library(sequence candidates, sequence display_name)
 	sequence roots = {}
 	sequence eu_root = exe_eu_root()
@@ -145,6 +171,12 @@ end function
 
 --**
 -- Apply the `'+'` `cdecl` prefix automatically on Windows 32-bit builds.
+--
+-- Parameters:
+-- - `name`: undecorated C export symbol name.
+--
+-- Returns:
+-- `"+" & name` on 32-bit Windows, otherwise `name` unchanged.
 public function c_sym(sequence name)
 	ifdef WINDOWS then
 		ifdef BITS32 then
@@ -155,12 +187,16 @@ public function c_sym(sequence name)
 	return name
 end function
 
--- Cached native library handle (`libeujson.so` / `eujson.dll`).
+--**
+-- Cached native library handle (`libeujson.so` / `eujson.dll`), lazily populated by `get_eujson_dll()`.
 public atom eujson_dll = 0
 
 --**
--- Lazily load and return the native `eu-json` shared library handle.
--- Aborts with a diagnostic message if the library cannot be found.
+-- Lazily load and return the native `eu-json` shared library handle (`eujson_dll`).
+-- Aborts with a clear diagnostic message on stderr if the library cannot be found.
+--
+-- Returns:
+-- Non-zero handle returned by `open_dll()`.
 public function get_eujson_dll()
 	if eujson_dll != 0 then
 		return eujson_dll
@@ -181,13 +217,28 @@ end function
 
 --**
 -- Bind a C function exported by `eujson` using portable `cdecl` naming.
+--
+-- Parameters:
+-- - `name`: C symbol name (without Windows 32-bit `'+'` prefix).
+-- - `args`: sequence of `std/dll.e` / `EU_C_*` argument type constants.
+-- - `ret`: return type constant.
+--
+-- Returns:
+-- Routine handle suitable for `c_func()`.
 public function eujson_bind_func(sequence name, sequence args, atom ret)
 	atom lib = get_eujson_dll()
 	return define_c_func(lib, c_sym(name), args, ret)
 end function
 
 --**
--- Bind a C procedure exported by `eujson` using portable `cdecl` naming.
+-- Bind a C procedure (void function) exported by `eujson` using portable `cdecl` naming.
+--
+-- Parameters:
+-- - `name`: C symbol name (without Windows 32-bit `'+'` prefix).
+-- - `args`: sequence of `std/dll.e` / `EU_C_*` argument type constants.
+--
+-- Returns:
+-- Routine handle suitable for `c_proc()`.
 public function eujson_bind_proc(sequence name, sequence args)
 	atom lib = get_eujson_dll()
 	return define_c_proc(lib, c_sym(name), args)
