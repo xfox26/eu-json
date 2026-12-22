@@ -2,6 +2,17 @@
 
 All notable changes to **eu-json** are documented in this file.
 
+## [0.1.2] - 2026-12-21
+
+### Fixed
+- Aligned `Modules` anchor slugs in `docs/ext/json/API.md` with GFM / `build_bundle_docs.py` (0 broken links).
+- Documented public variable `eujson_dll` (`atom`, default `0`) and deduplicated `ifdef BITS64`/`elsedef` loader constants in `API.md`.
+
+### Changed
+- Enriched `--**` docstrings across all 5 modules in `include/ext/json/` (99 routines, 44 constants, 1 variable — 0 empty descriptions).
+- Added clear 3-layer API overview (Simple Layer 1, Complete Layer 2, Threaded Layer 3) in `json.e`, `docs/ext/json/API.md`, and `docs/ext/json/README.md`.
+- Bumped version to `0.1.2`.
+
 ## [0.1.1] - 2026-12-19
 
 ### Added

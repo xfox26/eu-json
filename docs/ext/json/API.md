@@ -352,7 +352,7 @@ iterator with `json_iter_free()`.
 public function json_version()
 ```
 
-Return the `eu-json` shim version string (e.g. `"0.1.1"`).
+Return the `eu-json` shim version string (e.g. `"0.1.2"`).
 
 Returns:
 A UTF-8 string identifying the loaded `eu-json` library version.
