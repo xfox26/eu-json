@@ -2,6 +2,12 @@
 
 All notable changes to **eu-json** are documented in this file.
 
+## [0.1.3] - 2026-12-25
+
+### Changed
+- Dropped all 17 redundant `{} =` return-value discards across `codec.e`, demos `02`/`04`, tests `core`/`threaded`, and `docs/ext/json/THREADING.md` (Euphoria 4.2 / Threaded Euphoria allows ignoring function returns directly).
+- Bumped version to `0.1.3`.
+
 ## [0.1.2] - 2026-12-21
 
 ### Fixed

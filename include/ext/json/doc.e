@@ -215,7 +215,7 @@ end function
 -- --------------------------------------------------------------------------
 
 --**
--- Return the `eu-json` shim version string (e.g. `"0.1.2"`).
+-- Return the `eu-json` shim version string (e.g. `"0.1.3"`).
 --
 -- Returns:
 -- A UTF-8 string identifying the loaded `eu-json` library version.

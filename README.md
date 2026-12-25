@@ -68,7 +68,7 @@ Measured via `demo/ext/json/03_parallel_ndjson_pipeline.ex` (8 workers):
 Download the archive matching your platform from [GitHub Releases](https://github.com/xfox26/eu-json/releases), verify against `SHA256SUMS.txt`, and extract directly over your Threaded Euphoria root directory:
 
 ```bash
-tar -xzf eu-json-v0.1.2-linux-x64.tar.gz -C /path/to/threaded-euphoria/
+tar -xzf eu-json-v0.1.3-linux-x64.tar.gz -C /path/to/threaded-euphoria/
 ```
 
 Archive layout:

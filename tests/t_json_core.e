@@ -28,7 +28,7 @@ procedure check_eq(object got, object expected, sequence msg)
 end procedure
 
 -- 1. Versions & depth limits
-check_eq(json_version(), "0.1.2", "eu-json version")
+check_eq(json_version(), "0.1.3", "eu-json version")
 check_eq(json_yyjson_version(), "0.13.0", "yyjson version")
 check(json_reader_depth_limit() = 512, "reader depth limit")
 check(json_writer_depth_limit() = 512, "writer depth limit")
