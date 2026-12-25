@@ -29,8 +29,8 @@ end function
 atom fz = json_load_frozen("config.json")
 atom t1 = thread_create(routine_id("worker_read"), {fz}, 1)
 atom t2 = thread_create(routine_id("worker_read"), {fz}, 1)
-{} = thread_join(t1)
-{} = thread_join(t2)
+thread_join(t1)
+thread_join(t2)
 frozen_destroy(fz)
 ```
 

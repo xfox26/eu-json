@@ -144,7 +144,7 @@ for i = 1 to 4 do
 end for
 
 frozen_destroy(fz)
-{} = delete_file(tmp_cfg)
+delete_file(tmp_cfg)
 
 -- 5. json_load_frozen on missing file returns 0 cleanly
 check_eq(json_load_frozen("definitely_missing_eujson_cfg.json"), 0, "frozen missing file returns 0")

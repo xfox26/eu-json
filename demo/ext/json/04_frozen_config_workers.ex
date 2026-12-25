@@ -32,7 +32,7 @@ atom fz = json_load_frozen(cfg_path)
 if fz = 0 then
 	sequence err = json_last_error()
 	printf(2, "Failed to load frozen config: %s\n", {err[2]})
-	{} = delete_file(cfg_path)
+	delete_file(cfg_path)
 	abort(1)
 end if
 
@@ -53,5 +53,5 @@ for i = 1 to NWORKERS do
 end for
 
 frozen_destroy(fz)
-{} = delete_file(cfg_path)
+delete_file(cfg_path)
 puts(1, "All workers read frozen config cleanly.\n")

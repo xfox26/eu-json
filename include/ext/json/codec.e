@@ -379,7 +379,7 @@ function build_mut_val(atom mdoc, object val, integer strict_typed)
 		for i = 1 to length(pairs) do
 			sequence kv = pairs[i]
 			atom mv = build_mut_val(mdoc, kv[2], strict_typed)
-			{} = json_mut_obj_add_val(mdoc, obj, kv[1], mv)
+			json_mut_obj_add_val(mdoc, obj, kv[1], mv)
 		end for
 		return obj
 	elsif is_json_array(val) then
@@ -387,7 +387,7 @@ function build_mut_val(atom mdoc, object val, integer strict_typed)
 		sequence items = val[2]
 		for i = 1 to length(items) do
 			atom mv = build_mut_val(mdoc, items[i], strict_typed)
-			{} = json_mut_arr_append_val(arr, mv)
+			json_mut_arr_append_val(arr, mv)
 		end for
 		return arr
 	elsif strict_typed then
@@ -399,7 +399,7 @@ function build_mut_val(atom mdoc, object val, integer strict_typed)
 		atom arr = json_mut_arr(mdoc)
 		for i = 1 to length(val) do
 			atom mv = build_mut_val(mdoc, val[i], 0)
-			{} = json_mut_arr_append_val(arr, mv)
+			json_mut_arr_append_val(arr, mv)
 		end for
 		return arr
 	end if
@@ -450,7 +450,7 @@ public function json_encode_map(map:map m, atom pretty = 0)
 	for i = 1 to length(pairs) do
 		sequence kv = pairs[i]
 		atom mv = build_mut_val(mdoc, kv[2], 0)
-		{} = json_mut_obj_add_val(mdoc, obj, kv[1], mv)
+		json_mut_obj_add_val(mdoc, obj, kv[1], mv)
 	end for
 	json_mut_set_root(mdoc, obj)
 	sequence res = json_mut_stringify(mdoc, normalize_write_flags(pretty))
