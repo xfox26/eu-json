@@ -101,95 +101,207 @@ public constant
 	-- Use lowercase hex digits for `\uXXXX` escapes.
 	EUJSON_WRITE_LOWERCASE_HEX         = #0100
 
--- Bound C functions (initialized once at module load; safe to snapshot into workers)
-constant
-	f_version            = eujson_bind_func("eujson_version", {}, C_POINTER),
-	f_yyjson_version     = eujson_bind_func("eujson_yyjson_version", {}, C_POINTER),
-	f_reader_depth_limit = eujson_bind_func("eujson_reader_depth_limit", {}, C_INT),
-	f_writer_depth_limit = eujson_bind_func("eujson_writer_depth_limit", {}, C_INT),
-	f_last_error         = eujson_bind_func("eujson_last_error", {C_POINTER, EU_C_SIZE_T, C_POINTER, C_POINTER}, C_INT),
-	p_clear_error        = eujson_bind_proc("eujson_clear_error", {}),
+-- Lazy-bound C function handles (initialized on first use or via json_init()).
+-- Keeping bindings out of module load lets apps run --version/--help without the DLL.
+integer g_bound = 0
+integer f_version = -1
+integer f_yyjson_version = -1
+integer f_reader_depth_limit = -1
+integer f_writer_depth_limit = -1
+integer f_last_error = -1
+integer p_clear_error = -1
+integer f_parse = -1
+integer f_parse_file = -1
+integer p_free = -1
+integer f_root = -1
+integer f_read_size = -1
+integer f_type = -1
+integer f_is_null = -1
+integer f_is_bool = -1
+integer f_is_true = -1
+integer f_is_false = -1
+integer f_is_int = -1
+integer f_is_sint = -1
+integer f_is_uint = -1
+integer f_is_real = -1
+integer f_is_num = -1
+integer f_is_str = -1
+integer f_is_arr = -1
+integer f_is_obj = -1
+integer f_is_raw = -1
+integer f_get_bool = -1
+integer f_get_int64 = -1
+integer f_get_uint64 = -1
+integer f_get_double = -1
+integer f_get_num = -1
+integer f_get_str = -1
+integer f_get_str_len = -1
+integer f_get_raw = -1
+integer f_get_raw_len = -1
+integer f_len = -1
+integer f_arr_get = -1
+integer f_obj_getn = -1
+integer f_ptr_getn = -1
+integer f_iter_new = -1
+integer f_iter_next = -1
+integer f_iter_key = -1
+integer f_iter_key_len = -1
+integer p_iter_free = -1
+integer f_mut_new_doc = -1
+integer f_mut_from_doc = -1
+integer p_mut_free = -1
+integer f_mut_root = -1
+integer p_mut_set_root = -1
+integer f_mut_obj = -1
+integer f_mut_arr = -1
+integer f_mut_null = -1
+integer f_mut_bool = -1
+integer f_mut_int64 = -1
+integer f_mut_uint64 = -1
+integer f_mut_double = -1
+integer f_mut_str = -1
+integer f_mut_obj_add_val = -1
+integer f_mut_obj_add_null = -1
+integer f_mut_obj_add_bool = -1
+integer f_mut_obj_add_int64 = -1
+integer f_mut_obj_add_uint64 = -1
+integer f_mut_obj_add_double = -1
+integer f_mut_obj_add_str = -1
+integer f_mut_arr_append_val = -1
+integer f_mut_arr_append_null = -1
+integer f_mut_arr_append_bool = -1
+integer f_mut_arr_append_int64 = -1
+integer f_mut_arr_append_uint64 = -1
+integer f_mut_arr_append_double = -1
+integer f_mut_arr_append_str = -1
+integer f_write = -1
+integer f_val_write = -1
+integer f_mut_write = -1
+integer p_str_free = -1
+integer f_merge_patch = -1
+integer f_patch = -1
 
-	f_parse              = eujson_bind_func("eujson_parse", {C_POINTER, EU_C_SIZE_T, C_UINT}, C_POINTER),
-	f_parse_file         = eujson_bind_func("eujson_parse_file", {C_POINTER, C_UINT}, C_POINTER),
-	p_free               = eujson_bind_proc("eujson_free", {C_POINTER}),
-	f_root               = eujson_bind_func("eujson_root", {C_POINTER}, C_POINTER),
-	f_read_size          = eujson_bind_func("eujson_read_size", {C_POINTER}, EU_C_SIZE_T),
+procedure ensure_loaded()
+	if g_bound then
+		return
+	end if
+	f_version = eujson_bind_func("eujson_version", {}, C_POINTER)
+	f_yyjson_version = eujson_bind_func("eujson_yyjson_version", {}, C_POINTER)
+	f_reader_depth_limit = eujson_bind_func("eujson_reader_depth_limit", {}, C_INT)
+	f_writer_depth_limit = eujson_bind_func("eujson_writer_depth_limit", {}, C_INT)
+	f_last_error = eujson_bind_func("eujson_last_error", {C_POINTER, EU_C_SIZE_T, C_POINTER, C_POINTER}, C_INT)
+	p_clear_error = eujson_bind_proc("eujson_clear_error", {})
 
-	f_type               = eujson_bind_func("eujson_type", {C_POINTER}, C_INT),
-	f_is_null            = eujson_bind_func("eujson_is_null", {C_POINTER}, C_INT),
-	f_is_bool            = eujson_bind_func("eujson_is_bool", {C_POINTER}, C_INT),
-	f_is_true            = eujson_bind_func("eujson_is_true", {C_POINTER}, C_INT),
-	f_is_false           = eujson_bind_func("eujson_is_false", {C_POINTER}, C_INT),
-	f_is_int             = eujson_bind_func("eujson_is_int", {C_POINTER}, C_INT),
-	f_is_sint            = eujson_bind_func("eujson_is_sint", {C_POINTER}, C_INT),
-	f_is_uint            = eujson_bind_func("eujson_is_uint", {C_POINTER}, C_INT),
-	f_is_real            = eujson_bind_func("eujson_is_real", {C_POINTER}, C_INT),
-	f_is_num             = eujson_bind_func("eujson_is_num", {C_POINTER}, C_INT),
-	f_is_str             = eujson_bind_func("eujson_is_str", {C_POINTER}, C_INT),
-	f_is_arr             = eujson_bind_func("eujson_is_arr", {C_POINTER}, C_INT),
-	f_is_obj             = eujson_bind_func("eujson_is_obj", {C_POINTER}, C_INT),
-	f_is_raw             = eujson_bind_func("eujson_is_raw", {C_POINTER}, C_INT),
+	f_parse = eujson_bind_func("eujson_parse", {C_POINTER, EU_C_SIZE_T, C_UINT}, C_POINTER)
+	f_parse_file = eujson_bind_func("eujson_parse_file", {C_POINTER, C_UINT}, C_POINTER)
+	p_free = eujson_bind_proc("eujson_free", {C_POINTER})
+	f_root = eujson_bind_func("eujson_root", {C_POINTER}, C_POINTER)
+	f_read_size = eujson_bind_func("eujson_read_size", {C_POINTER}, EU_C_SIZE_T)
 
-	f_get_bool           = eujson_bind_func("eujson_get_bool", {C_POINTER}, C_INT),
-	f_get_int64          = eujson_bind_func("eujson_get_int64", {C_POINTER}, C_LONGLONG),
-	f_get_uint64         = eujson_bind_func("eujson_get_uint64", {C_POINTER}, EU_C_UINT64),
-	f_get_double         = eujson_bind_func("eujson_get_double", {C_POINTER}, C_DOUBLE),
-	f_get_num            = eujson_bind_func("eujson_get_num", {C_POINTER}, C_DOUBLE),
-	f_get_str            = eujson_bind_func("eujson_get_str", {C_POINTER}, C_POINTER),
-	f_get_str_len        = eujson_bind_func("eujson_get_str_len", {C_POINTER}, EU_C_SIZE_T),
-	f_get_raw            = eujson_bind_func("eujson_get_raw", {C_POINTER}, C_POINTER),
-	f_get_raw_len        = eujson_bind_func("eujson_get_raw_len", {C_POINTER}, EU_C_SIZE_T),
+	f_type = eujson_bind_func("eujson_type", {C_POINTER}, C_INT)
+	f_is_null = eujson_bind_func("eujson_is_null", {C_POINTER}, C_INT)
+	f_is_bool = eujson_bind_func("eujson_is_bool", {C_POINTER}, C_INT)
+	f_is_true = eujson_bind_func("eujson_is_true", {C_POINTER}, C_INT)
+	f_is_false = eujson_bind_func("eujson_is_false", {C_POINTER}, C_INT)
+	f_is_int = eujson_bind_func("eujson_is_int", {C_POINTER}, C_INT)
+	f_is_sint = eujson_bind_func("eujson_is_sint", {C_POINTER}, C_INT)
+	f_is_uint = eujson_bind_func("eujson_is_uint", {C_POINTER}, C_INT)
+	f_is_real = eujson_bind_func("eujson_is_real", {C_POINTER}, C_INT)
+	f_is_num = eujson_bind_func("eujson_is_num", {C_POINTER}, C_INT)
+	f_is_str = eujson_bind_func("eujson_is_str", {C_POINTER}, C_INT)
+	f_is_arr = eujson_bind_func("eujson_is_arr", {C_POINTER}, C_INT)
+	f_is_obj = eujson_bind_func("eujson_is_obj", {C_POINTER}, C_INT)
+	f_is_raw = eujson_bind_func("eujson_is_raw", {C_POINTER}, C_INT)
 
-	f_len                = eujson_bind_func("eujson_len", {C_POINTER}, EU_C_SIZE_T),
-	f_arr_get            = eujson_bind_func("eujson_arr_get", {C_POINTER, EU_C_SIZE_T}, C_POINTER),
-	f_obj_getn           = eujson_bind_func("eujson_obj_getn", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER),
-	f_ptr_getn           = eujson_bind_func("eujson_ptr_getn", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER),
+	f_get_bool = eujson_bind_func("eujson_get_bool", {C_POINTER}, C_INT)
+	f_get_int64 = eujson_bind_func("eujson_get_int64", {C_POINTER}, C_LONGLONG)
+	f_get_uint64 = eujson_bind_func("eujson_get_uint64", {C_POINTER}, EU_C_UINT64)
+	f_get_double = eujson_bind_func("eujson_get_double", {C_POINTER}, C_DOUBLE)
+	f_get_num = eujson_bind_func("eujson_get_num", {C_POINTER}, C_DOUBLE)
+	f_get_str = eujson_bind_func("eujson_get_str", {C_POINTER}, C_POINTER)
+	f_get_str_len = eujson_bind_func("eujson_get_str_len", {C_POINTER}, EU_C_SIZE_T)
+	f_get_raw = eujson_bind_func("eujson_get_raw", {C_POINTER}, C_POINTER)
+	f_get_raw_len = eujson_bind_func("eujson_get_raw_len", {C_POINTER}, EU_C_SIZE_T)
 
-	f_iter_new           = eujson_bind_func("eujson_iter_new", {C_POINTER}, C_POINTER),
-	f_iter_next          = eujson_bind_func("eujson_iter_next", {C_POINTER}, C_POINTER),
-	f_iter_key           = eujson_bind_func("eujson_iter_key", {C_POINTER}, C_POINTER),
-	f_iter_key_len       = eujson_bind_func("eujson_iter_key_len", {C_POINTER}, EU_C_SIZE_T),
-	p_iter_free          = eujson_bind_proc("eujson_iter_free", {C_POINTER}),
+	f_len = eujson_bind_func("eujson_len", {C_POINTER}, EU_C_SIZE_T)
+	f_arr_get = eujson_bind_func("eujson_arr_get", {C_POINTER, EU_C_SIZE_T}, C_POINTER)
+	f_obj_getn = eujson_bind_func("eujson_obj_getn", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER)
+	f_ptr_getn = eujson_bind_func("eujson_ptr_getn", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER)
 
-	f_mut_new_doc        = eujson_bind_func("eujson_mut_new_doc", {}, C_POINTER),
-	f_mut_from_doc       = eujson_bind_func("eujson_mut_from_doc", {C_POINTER}, C_POINTER),
-	p_mut_free           = eujson_bind_proc("eujson_mut_free", {C_POINTER}),
-	f_mut_root           = eujson_bind_func("eujson_mut_root", {C_POINTER}, C_POINTER),
-	p_mut_set_root       = eujson_bind_proc("eujson_mut_set_root", {C_POINTER, C_POINTER}),
+	f_iter_new = eujson_bind_func("eujson_iter_new", {C_POINTER}, C_POINTER)
+	f_iter_next = eujson_bind_func("eujson_iter_next", {C_POINTER}, C_POINTER)
+	f_iter_key = eujson_bind_func("eujson_iter_key", {C_POINTER}, C_POINTER)
+	f_iter_key_len = eujson_bind_func("eujson_iter_key_len", {C_POINTER}, EU_C_SIZE_T)
+	p_iter_free = eujson_bind_proc("eujson_iter_free", {C_POINTER})
 
-	f_mut_obj            = eujson_bind_func("eujson_mut_obj", {C_POINTER}, C_POINTER),
-	f_mut_arr            = eujson_bind_func("eujson_mut_arr", {C_POINTER}, C_POINTER),
-	f_mut_null           = eujson_bind_func("eujson_mut_null", {C_POINTER}, C_POINTER),
-	f_mut_bool           = eujson_bind_func("eujson_mut_bool", {C_POINTER, C_INT}, C_POINTER),
-	f_mut_int64          = eujson_bind_func("eujson_mut_int64", {C_POINTER, C_LONGLONG}, C_POINTER),
-	f_mut_uint64         = eujson_bind_func("eujson_mut_uint64", {C_POINTER, EU_C_UINT64}, C_POINTER),
-	f_mut_double         = eujson_bind_func("eujson_mut_double", {C_POINTER, C_DOUBLE}, C_POINTER),
-	f_mut_str            = eujson_bind_func("eujson_mut_str", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER),
+	f_mut_new_doc = eujson_bind_func("eujson_mut_new_doc", {}, C_POINTER)
+	f_mut_from_doc = eujson_bind_func("eujson_mut_from_doc", {C_POINTER}, C_POINTER)
+	p_mut_free = eujson_bind_proc("eujson_mut_free", {C_POINTER})
+	f_mut_root = eujson_bind_func("eujson_mut_root", {C_POINTER}, C_POINTER)
+	p_mut_set_root = eujson_bind_proc("eujson_mut_set_root", {C_POINTER, C_POINTER})
 
-	f_mut_obj_add_val    = eujson_bind_func("eujson_mut_obj_add_val", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_POINTER}, C_INT),
-	f_mut_obj_add_null   = eujson_bind_func("eujson_mut_obj_add_null", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T}, C_INT),
-	f_mut_obj_add_bool   = eujson_bind_func("eujson_mut_obj_add_bool", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_INT}, C_INT),
-	f_mut_obj_add_int64  = eujson_bind_func("eujson_mut_obj_add_int64", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_LONGLONG}, C_INT),
-	f_mut_obj_add_uint64 = eujson_bind_func("eujson_mut_obj_add_uint64", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, EU_C_UINT64}, C_INT),
-	f_mut_obj_add_double = eujson_bind_func("eujson_mut_obj_add_double", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_DOUBLE}, C_INT),
-	f_mut_obj_add_str    = eujson_bind_func("eujson_mut_obj_add_str", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_POINTER, EU_C_SIZE_T}, C_INT),
+	f_mut_obj = eujson_bind_func("eujson_mut_obj", {C_POINTER}, C_POINTER)
+	f_mut_arr = eujson_bind_func("eujson_mut_arr", {C_POINTER}, C_POINTER)
+	f_mut_null = eujson_bind_func("eujson_mut_null", {C_POINTER}, C_POINTER)
+	f_mut_bool = eujson_bind_func("eujson_mut_bool", {C_POINTER, C_INT}, C_POINTER)
+	f_mut_int64 = eujson_bind_func("eujson_mut_int64", {C_POINTER, C_LONGLONG}, C_POINTER)
+	f_mut_uint64 = eujson_bind_func("eujson_mut_uint64", {C_POINTER, EU_C_UINT64}, C_POINTER)
+	f_mut_double = eujson_bind_func("eujson_mut_double", {C_POINTER, C_DOUBLE}, C_POINTER)
+	f_mut_str = eujson_bind_func("eujson_mut_str", {C_POINTER, C_POINTER, EU_C_SIZE_T}, C_POINTER)
 
-	f_mut_arr_append_val    = eujson_bind_func("eujson_mut_arr_append_val", {C_POINTER, C_POINTER}, C_INT),
-	f_mut_arr_append_null   = eujson_bind_func("eujson_mut_arr_append_null", {C_POINTER, C_POINTER}, C_INT),
-	f_mut_arr_append_bool   = eujson_bind_func("eujson_mut_arr_append_bool", {C_POINTER, C_POINTER, C_INT}, C_INT),
-	f_mut_arr_append_int64  = eujson_bind_func("eujson_mut_arr_append_int64", {C_POINTER, C_POINTER, C_LONGLONG}, C_INT),
-	f_mut_arr_append_uint64 = eujson_bind_func("eujson_mut_arr_append_uint64", {C_POINTER, C_POINTER, EU_C_UINT64}, C_INT),
-	f_mut_arr_append_double = eujson_bind_func("eujson_mut_arr_append_double", {C_POINTER, C_POINTER, C_DOUBLE}, C_INT),
-	f_mut_arr_append_str    = eujson_bind_func("eujson_mut_arr_append_str", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T}, C_INT),
+	f_mut_obj_add_val = eujson_bind_func("eujson_mut_obj_add_val", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_POINTER}, C_INT)
+	f_mut_obj_add_null = eujson_bind_func("eujson_mut_obj_add_null", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T}, C_INT)
+	f_mut_obj_add_bool = eujson_bind_func("eujson_mut_obj_add_bool", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_INT}, C_INT)
+	f_mut_obj_add_int64 = eujson_bind_func("eujson_mut_obj_add_int64", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_LONGLONG}, C_INT)
+	f_mut_obj_add_uint64 = eujson_bind_func("eujson_mut_obj_add_uint64", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, EU_C_UINT64}, C_INT)
+	f_mut_obj_add_double = eujson_bind_func("eujson_mut_obj_add_double", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_DOUBLE}, C_INT)
+	f_mut_obj_add_str = eujson_bind_func("eujson_mut_obj_add_str", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T, C_POINTER, EU_C_SIZE_T}, C_INT)
 
-	f_write              = eujson_bind_func("eujson_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER),
-	f_val_write          = eujson_bind_func("eujson_val_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER),
-	f_mut_write          = eujson_bind_func("eujson_mut_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER),
-	p_str_free           = eujson_bind_proc("eujson_str_free", {C_POINTER}),
+	f_mut_arr_append_val = eujson_bind_func("eujson_mut_arr_append_val", {C_POINTER, C_POINTER}, C_INT)
+	f_mut_arr_append_null = eujson_bind_func("eujson_mut_arr_append_null", {C_POINTER, C_POINTER}, C_INT)
+	f_mut_arr_append_bool = eujson_bind_func("eujson_mut_arr_append_bool", {C_POINTER, C_POINTER, C_INT}, C_INT)
+	f_mut_arr_append_int64 = eujson_bind_func("eujson_mut_arr_append_int64", {C_POINTER, C_POINTER, C_LONGLONG}, C_INT)
+	f_mut_arr_append_uint64 = eujson_bind_func("eujson_mut_arr_append_uint64", {C_POINTER, C_POINTER, EU_C_UINT64}, C_INT)
+	f_mut_arr_append_double = eujson_bind_func("eujson_mut_arr_append_double", {C_POINTER, C_POINTER, C_DOUBLE}, C_INT)
+	f_mut_arr_append_str = eujson_bind_func("eujson_mut_arr_append_str", {C_POINTER, C_POINTER, C_POINTER, EU_C_SIZE_T}, C_INT)
 
-	f_merge_patch        = eujson_bind_func("eujson_merge_patch", {C_POINTER, C_POINTER}, C_POINTER),
-	f_patch              = eujson_bind_func("eujson_patch", {C_POINTER, C_POINTER}, C_POINTER)
+	f_write = eujson_bind_func("eujson_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER)
+	f_val_write = eujson_bind_func("eujson_val_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER)
+	f_mut_write = eujson_bind_func("eujson_mut_write", {C_POINTER, C_UINT, C_POINTER}, C_POINTER)
+	p_str_free = eujson_bind_proc("eujson_str_free", {C_POINTER})
+
+	f_merge_patch = eujson_bind_func("eujson_merge_patch", {C_POINTER, C_POINTER}, C_POINTER)
+	f_patch = eujson_bind_func("eujson_patch", {C_POINTER, C_POINTER}, C_POINTER)
+	g_bound = 1
+end procedure
+
+--**
+-- Check whether the native `eu-json` shared library is loaded or can be loaded
+-- without aborting the process.
+--
+-- Returns:
+-- `1` if the native library is available (and ready to bind), otherwise `0`.
+public function json_available()
+	if g_bound then
+		return 1
+	end if
+	if try_get_eujson_dll() != 0 then
+		return 1
+	end if
+	return 0
+end function
+
+--**
+-- Explicitly load the native `eu-json` shared library and bind all C entrypoints.
+-- Recommended on the main thread before manually spawning worker threads via
+-- `thread_create()` so workers inherit already-bound handles.
+--
+-- Aborts with searched paths on stderr if the library cannot be found.
+public procedure json_init()
+	if not g_bound then
+		ensure_loaded()
+	end if
+end procedure
 
 -- Internal helper: allocate a raw byte buffer preserving embedded NULs.
 function alloc_bytes(sequence s)
@@ -215,11 +327,12 @@ end function
 -- --------------------------------------------------------------------------
 
 --**
--- Return the `eu-json` shim version string (e.g. `"0.1.3"`).
+-- Return the `eu-json` shim version string (e.g. `"0.1.4"`).
 --
 -- Returns:
 -- A UTF-8 string identifying the loaded `eu-json` library version.
 public function json_version()
+	if not g_bound then ensure_loaded() end if
 	return peek_string(c_func(f_version, {}))
 end function
 
@@ -229,6 +342,7 @@ end function
 -- Returns:
 -- A UTF-8 string identifying the compiled `yyjson` version.
 public function json_yyjson_version()
+	if not g_bound then ensure_loaded() end if
 	return peek_string(c_func(f_yyjson_version, {}))
 end function
 
@@ -238,6 +352,7 @@ end function
 -- Returns:
 -- Positive integer depth limit (compiled default: `512`).
 public function json_reader_depth_limit()
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_reader_depth_limit, {})
 end function
 
@@ -247,12 +362,14 @@ end function
 -- Returns:
 -- Positive integer depth limit (compiled default: `512`).
 public function json_writer_depth_limit()
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_writer_depth_limit, {})
 end function
 
 --**
 -- Clear the calling thread's last error state (`_Thread_local`).
 public procedure json_clear_error()
+	if not g_bound then ensure_loaded() end if
 	c_proc(p_clear_error, {})
 end procedure
 
@@ -265,6 +382,7 @@ constant EUJSON_ERR_BUF_LEN = 256
 -- A 4-element sequence `{code, msg, line, col}` where `code` is `0` when no error
 -- occurred, `msg` is the diagnostic string, and `line`/`col` are 1-based positions (`0` if N/A).
 public function json_last_error()
+	if not g_bound then ensure_loaded() end if
 	atom buf = allocate(EUJSON_ERR_BUF_LEN)
 	atom line_p = allocate(EU_SIZE_T_BYTES)
 	atom col_p = allocate(EU_SIZE_T_BYTES)
@@ -298,6 +416,7 @@ end function
 -- Returns:
 -- Document handle (`> 0`) on success, or `0` on failure (check `json_last_error()`).
 public function json_parse(sequence text, atom flags = 0)
+	if not g_bound then ensure_loaded() end if
 	atom p = alloc_bytes(text)
 	atom doc = c_func(f_parse, {p, length(text), flags})
 	free(p)
@@ -316,6 +435,7 @@ end function
 -- Returns:
 -- Document handle (`> 0`) on success, or `0` on failure (check `json_last_error()`).
 public function json_parse_file(sequence path, atom flags = 0)
+	if not g_bound then ensure_loaded() end if
 	atom p = alloc_bytes(path)
 	atom doc = c_func(f_parse_file, {p, flags})
 	free(p)
@@ -330,6 +450,7 @@ end function
 -- - `doc`: document handle to free.
 public procedure json_free(atom doc)
 	if doc != 0 then
+		if not g_bound then ensure_loaded() end if
 		c_proc(p_free, {doc})
 	end if
 end procedure
@@ -346,6 +467,7 @@ public function json_root(atom doc)
 	if doc = 0 then
 		return 0
 	end if
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_root, {doc})
 end function
 
@@ -362,6 +484,7 @@ public function json_read_size(atom doc)
 	if doc = 0 then
 		return 0
 	end if
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_read_size, {doc})
 end function
 
@@ -374,6 +497,7 @@ end function
 -- Returns:
 -- One of `EUJSON_TYPE_NONE`, `NULL`, `BOOL`, `INT64`, `UINT64`, `DOUBLE`, `STR`, `ARRAY`, `OBJECT`, or `RAW`.
 public function json_type(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_type, {val})
 end function
 
@@ -386,6 +510,7 @@ end function
 -- Returns:
 -- `1` if `val` is JSON `null`, else `0`.
 public function json_is_null(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_null, {val})
 end function
 
@@ -398,6 +523,7 @@ end function
 -- Returns:
 -- `1` if boolean, else `0`.
 public function json_is_bool(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_bool, {val})
 end function
 
@@ -410,6 +536,7 @@ end function
 -- Returns:
 -- `1` if `true`, else `0`.
 public function json_is_true(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_true, {val})
 end function
 
@@ -422,6 +549,7 @@ end function
 -- Returns:
 -- `1` if `false`, else `0`.
 public function json_is_false(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_false, {val})
 end function
 
@@ -434,6 +562,7 @@ end function
 -- Returns:
 -- `1` if integer, else `0`.
 public function json_is_int(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_int, {val})
 end function
 
@@ -446,6 +575,7 @@ end function
 -- Returns:
 -- `1` if signed integer, else `0`.
 public function json_is_sint(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_sint, {val})
 end function
 
@@ -458,6 +588,7 @@ end function
 -- Returns:
 -- `1` if unsigned integer, else `0`.
 public function json_is_uint(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_uint, {val})
 end function
 
@@ -470,6 +601,7 @@ end function
 -- Returns:
 -- `1` if floating-point, else `0`.
 public function json_is_real(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_real, {val})
 end function
 
@@ -482,6 +614,7 @@ end function
 -- Returns:
 -- `1` if numeric, else `0`.
 public function json_is_num(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_num, {val})
 end function
 
@@ -494,6 +627,7 @@ end function
 -- Returns:
 -- `1` if string, else `0`.
 public function json_is_str(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_str, {val})
 end function
 
@@ -506,6 +640,7 @@ end function
 -- Returns:
 -- `1` if array, else `0`.
 public function json_is_arr(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_arr, {val})
 end function
 
@@ -518,6 +653,7 @@ end function
 -- Returns:
 -- `1` if object, else `0`.
 public function json_is_obj(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_obj, {val})
 end function
 
@@ -530,6 +666,7 @@ end function
 -- Returns:
 -- `1` if raw, else `0`.
 public function json_is_raw(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_is_raw, {val})
 end function
 
@@ -542,6 +679,7 @@ end function
 -- Returns:
 -- `1` for JSON `true`, or `0` for `false` / non-boolean / `0`.
 public function json_val_bool(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_get_bool, {val})
 end function
 
@@ -554,6 +692,7 @@ end function
 -- Returns:
 -- Integer value (or `0` on `0` / type mismatch).
 public function json_val_int(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_get_int64, {val})
 end function
 
@@ -566,6 +705,7 @@ end function
 -- Returns:
 -- Unsigned integer value as atom (or `0` on `0` / type mismatch).
 public function json_val_uint(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_get_uint64, {val})
 end function
 
@@ -578,6 +718,7 @@ end function
 -- Returns:
 -- Floating-point value (or `0.0` on `0` / type mismatch).
 public function json_val_double(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_get_double, {val})
 end function
 
@@ -590,6 +731,7 @@ end function
 -- Returns:
 -- Numeric value as `double` (or `0.0` on `0` / non-numeric).
 public function json_val_num(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_get_num, {val})
 end function
 
@@ -602,6 +744,7 @@ end function
 -- Returns:
 -- String bytes, or `""` if `val` is `0` or not a string.
 public function json_val_str(atom val)
+	if not g_bound then ensure_loaded() end if
 	atom p = c_func(f_get_str, {val})
 	if p = 0 then
 		return ""
@@ -618,6 +761,7 @@ end function
 -- Returns:
 -- Raw UTF-8 slice, or `""` if `val` is `0` or not raw.
 public function json_val_raw(atom val)
+	if not g_bound then ensure_loaded() end if
 	atom p = c_func(f_get_raw, {val})
 	if p = 0 then
 		return ""
@@ -634,6 +778,7 @@ end function
 -- Returns:
 -- Length (`>= 0`), or `0` for scalars / `0`.
 public function json_len(atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_len, {val})
 end function
 
@@ -649,6 +794,7 @@ end function
 -- Returns:
 -- Element value handle, or `0` if out of bounds or not an array.
 public function json_arr_get(atom arr, atom idx)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_arr_get, {arr, idx})
 end function
 
@@ -662,6 +808,7 @@ end function
 -- Returns:
 -- Member value handle, or `0` if missing or `obj` is not an object.
 public function json_obj_get(atom obj, sequence key)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	atom v = c_func(f_obj_getn, {obj, kp, length(key)})
 	free(kp)
@@ -678,6 +825,7 @@ end function
 -- Returns:
 -- Matched value handle, or `0` if not found.
 public function json_ptr_get(atom root, sequence pointer)
+	if not g_bound then ensure_loaded() end if
 	atom pp = alloc_bytes(pointer)
 	atom v = c_func(f_ptr_getn, {root, pp, length(pointer)})
 	free(pp)
@@ -694,6 +842,7 @@ end function
 -- Returns:
 -- Iterator handle (`> 0`), or `0` if `container` is `0` or not a container.
 public function json_iter_new(atom container)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_iter_new, {container})
 end function
 
@@ -706,6 +855,7 @@ end function
 -- Returns:
 -- Next value handle, or `0` when iteration finishes.
 public function json_iter_next(atom iter)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_iter_next, {iter})
 end function
 
@@ -719,6 +869,7 @@ end function
 -- Returns:
 -- Current key string, or `""` for array iterators / `0`.
 public function json_iter_key(atom iter)
+	if not g_bound then ensure_loaded() end if
 	atom p = c_func(f_iter_key, {iter})
 	if p = 0 then
 		return ""
@@ -733,6 +884,7 @@ end function
 -- - `iter`: iterator handle to free.
 public procedure json_iter_free(atom iter)
 	if iter != 0 then
+		if not g_bound then ensure_loaded() end if
 		c_proc(p_iter_free, {iter})
 	end if
 end procedure
@@ -863,6 +1015,7 @@ end function
 -- Returns:
 -- Mutable document handle (`> 0`), or `0` on allocation failure.
 public function json_mut_new_doc()
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_new_doc, {})
 end function
 
@@ -876,6 +1029,7 @@ end function
 -- Returns:
 -- New mutable document handle (`> 0`), or `0` on failure.
 public function json_mut_from_doc(atom doc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_from_doc, {doc})
 end function
 
@@ -887,6 +1041,7 @@ end function
 -- - `mdoc`: mutable document handle to free.
 public procedure json_mut_free(atom mdoc)
 	if mdoc != 0 then
+		if not g_bound then ensure_loaded() end if
 		c_proc(p_mut_free, {mdoc})
 	end if
 end procedure
@@ -900,6 +1055,7 @@ end procedure
 -- Returns:
 -- Root mutable value handle, or `0` if unset or `mdoc` is `0`.
 public function json_mut_root(atom mdoc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_root, {mdoc})
 end function
 
@@ -910,6 +1066,7 @@ end function
 -- - `mdoc`: mutable document handle.
 -- - `root`: mutable value handle owned by `mdoc`.
 public procedure json_mut_set_root(atom mdoc, atom root)
+	if not g_bound then ensure_loaded() end if
 	c_proc(p_mut_set_root, {mdoc, root})
 end procedure
 
@@ -922,6 +1079,7 @@ end procedure
 -- Returns:
 -- Mutable object handle, or `0` on failure.
 public function json_mut_obj(atom mdoc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_obj, {mdoc})
 end function
 
@@ -934,6 +1092,7 @@ end function
 -- Returns:
 -- Mutable array handle, or `0` on failure.
 public function json_mut_arr(atom mdoc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr, {mdoc})
 end function
 
@@ -946,6 +1105,7 @@ end function
 -- Returns:
 -- Mutable `null` value handle, or `0` on failure.
 public function json_mut_null(atom mdoc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_null, {mdoc})
 end function
 
@@ -959,6 +1119,7 @@ end function
 -- Returns:
 -- Mutable boolean value handle, or `0` on failure.
 public function json_mut_bool(atom mdoc, integer val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_bool, {mdoc, val})
 end function
 
@@ -972,6 +1133,7 @@ end function
 -- Returns:
 -- Mutable integer value handle, or `0` on failure.
 public function json_mut_int(atom mdoc, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_int64, {mdoc, val})
 end function
 
@@ -985,6 +1147,7 @@ end function
 -- Returns:
 -- Mutable unsigned integer value handle, or `0` on failure.
 public function json_mut_uint(atom mdoc, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_uint64, {mdoc, val})
 end function
 
@@ -998,6 +1161,7 @@ end function
 -- Returns:
 -- Mutable `double` value handle, or `0` on failure.
 public function json_mut_num(atom mdoc, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_double, {mdoc, val})
 end function
 
@@ -1011,6 +1175,7 @@ end function
 -- Returns:
 -- Mutable string value handle, or `0` on failure.
 public function json_mut_str(atom mdoc, sequence s)
+	if not g_bound then ensure_loaded() end if
 	atom p = alloc_bytes(s)
 	atom v = c_func(f_mut_str, {mdoc, p, length(s)})
 	free(p)
@@ -1029,6 +1194,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_val(atom mdoc, atom obj, sequence key, atom val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_val, {mdoc, obj, kp, length(key), val})
 	free(kp)
@@ -1046,6 +1212,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_null(atom mdoc, atom obj, sequence key)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_null, {mdoc, obj, kp, length(key)})
 	free(kp)
@@ -1064,6 +1231,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_bool(atom mdoc, atom obj, sequence key, integer val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_bool, {mdoc, obj, kp, length(key), val})
 	free(kp)
@@ -1082,6 +1250,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_int(atom mdoc, atom obj, sequence key, atom val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_int64, {mdoc, obj, kp, length(key), val})
 	free(kp)
@@ -1100,6 +1269,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_uint(atom mdoc, atom obj, sequence key, atom val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_uint64, {mdoc, obj, kp, length(key), val})
 	free(kp)
@@ -1118,6 +1288,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_num(atom mdoc, atom obj, sequence key, atom val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	integer ok = c_func(f_mut_obj_add_double, {mdoc, obj, kp, length(key), val})
 	free(kp)
@@ -1136,6 +1307,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_obj_add_str(atom mdoc, atom obj, sequence key, sequence val)
+	if not g_bound then ensure_loaded() end if
 	atom kp = alloc_bytes(key)
 	atom vp = alloc_bytes(val)
 	integer ok = c_func(f_mut_obj_add_str, {mdoc, obj, kp, length(key), vp, length(val)})
@@ -1154,6 +1326,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_val(atom arr, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_val, {arr, val})
 end function
 
@@ -1167,6 +1340,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_null(atom mdoc, atom arr)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_null, {mdoc, arr})
 end function
 
@@ -1181,6 +1355,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_bool(atom mdoc, atom arr, integer val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_bool, {mdoc, arr, val})
 end function
 
@@ -1195,6 +1370,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_int(atom mdoc, atom arr, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_int64, {mdoc, arr, val})
 end function
 
@@ -1209,6 +1385,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_uint(atom mdoc, atom arr, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_uint64, {mdoc, arr, val})
 end function
 
@@ -1223,6 +1400,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_num(atom mdoc, atom arr, atom val)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_mut_arr_append_double, {mdoc, arr, val})
 end function
 
@@ -1237,6 +1415,7 @@ end function
 -- Returns:
 -- `1` on success, `0` on failure.
 public function json_mut_arr_append_str(atom mdoc, atom arr, sequence val)
+	if not g_bound then ensure_loaded() end if
 	atom vp = alloc_bytes(val)
 	integer ok = c_func(f_mut_arr_append_str, {mdoc, arr, vp, length(val)})
 	free(vp)
@@ -1260,6 +1439,7 @@ public function json_stringify(atom doc, atom flags = 0)
 	if doc = 0 then
 		return ""
 	end if
+	if not g_bound then ensure_loaded() end if
 	atom len_p = allocate(EU_SIZE_T_BYTES)
 	poke_size_t(len_p, 0)
 	atom p = c_func(f_write, {doc, flags, len_p})
@@ -1286,6 +1466,7 @@ public function json_val_stringify(atom val, atom flags = 0)
 	if val = 0 then
 		return ""
 	end if
+	if not g_bound then ensure_loaded() end if
 	atom len_p = allocate(EU_SIZE_T_BYTES)
 	poke_size_t(len_p, 0)
 	atom p = c_func(f_val_write, {val, flags, len_p})
@@ -1312,6 +1493,7 @@ public function json_mut_stringify(atom mdoc, atom flags = 0)
 	if mdoc = 0 then
 		return ""
 	end if
+	if not g_bound then ensure_loaded() end if
 	atom len_p = allocate(EU_SIZE_T_BYTES)
 	poke_size_t(len_p, 0)
 	atom p = c_func(f_mut_write, {mdoc, flags, len_p})
@@ -1336,6 +1518,7 @@ end function
 -- New mutable document handle owned by the caller (free with `json_mut_free()`),
 -- or `0` on failure (check `json_last_error()`).
 public function json_merge_patch(atom orig_doc, atom patch_doc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_merge_patch, {orig_doc, patch_doc})
 end function
 
@@ -1350,5 +1533,6 @@ end function
 -- New mutable document handle owned by the caller (free with `json_mut_free()`),
 -- or `0` on failure (check `json_last_error()`).
 public function json_patch(atom orig_doc, atom patch_doc)
+	if not g_bound then ensure_loaded() end if
 	return c_func(f_patch, {orig_doc, patch_doc})
 end function

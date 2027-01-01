@@ -1,15 +1,19 @@
 --**
 -- **Low-level Native Library Loader** (`namespace eujson_loader`).
 --
--- Adapted from `LOADER_TEMPLATE.e`. Locates `libeujson.so` (Linux) or `eujson.dll`
--- (Windows) without calling `SetDllDirectoryW` (thread-unsafe global state):
--- 1. `<eu_root>/lib/<name>` (Bundle zero-config, relative to executable)
--- 2. `$EUDIR/lib/<name>` (when `EUDIR` is set)
--- 3. `./lib/<name>` (local repository / development checkout)
--- 4. `<name>` (OS standard library search path)
+-- Adapted from `LOADER_TEMPLATE.e` with `[UP-IMP-006]` enhancements.
+-- Locates `libeujson.so` (Linux) or `eujson.dll` (Windows) without calling
+-- `SetDllDirectoryW` (thread-unsafe global state), in this exact order:
+-- 1. `$EUJSON_LIB` (explicit absolute or relative path override, if set)
+-- 2. `<exe_dir>/lib/<name>` (standalone app with `lib/` subfolder)
+-- 3. `<exe_dir>/<name>` (standalone app with sibling `.so`/`.dll`)
+-- 4. `<eu_root>/lib/<name>` (Bundle zero-config: `<exe_dir>/../lib/`)
+-- 5. `$EUDIR/lib/<name>` (when `EUDIR` is set)
+-- 6. `./lib/<name>` (local repository / development checkout)
+-- 7. `<name>` (OS standard library search path)
 --
--- Public state variable:
--- - `eujson_dll` (`public atom`, initial `0`): cached native DLL/SO handle returned by `get_eujson_dll()`.
+-- Public state variables:
+-- - `eujson_dll` (`public atom`, initial `0`): cached native DLL/SO handle returned by `get_eujson_dll()` / `try_get_eujson_dll()`.
 
 namespace eujson_loader
 
@@ -88,77 +92,186 @@ public function peek_ptr(atom ptr)
 	end ifdef
 end function
 
+function has_path_sep(sequence path)
+	return find('/', path) > 0 or find('\\', path) > 0
+end function
+
+function is_unc_path(sequence path)
+	if length(path) >= 2 then
+		if (path[1] = '\\' and path[2] = '\\') or (path[1] = '/' and path[2] = '/') then
+			return 1
+		end if
+	end if
+	return 0
+end function
+
 function parent_dir(sequence path)
 	integer n = length(path)
+	-- Trim trailing separators (except root "/" or "C:\")
+	while n > 1 and (path[n] = '/' or path[n] = '\\') do
+		if n = 3 and path[2] = ':' then
+			exit
+		end if
+		n -= 1
+	end while
 	while n > 0 and path[n] != '/' and path[n] != '\\' do
 		n -= 1
 	end while
-	if n <= 1 then
+	if n = 0 then
 		return ""
+	end if
+	if n = 1 then
+		return path[1 .. 1]
+	end if
+	-- Preserve Windows drive root like "C:\"
+	if n = 3 and path[2] = ':' then
+		return path[1 .. 3]
 	end if
 	return path[1 .. n - 1]
 end function
 
-function exe_eu_root()
+function resolve_exe_dir()
 	sequence cmd = command_line()
 	if length(cmd) < 1 or length(cmd[1]) = 0 then
 		return ""
 	end if
-	sequence bin_dir = parent_dir(cmd[1])
-	if length(bin_dir) = 0 then
-		return ""
+	sequence exe_p = cmd[1]
+	if not has_path_sep(exe_p) then
+		sequence located = locate_file(exe_p)
+		if length(located) > 0 and has_path_sep(located) then
+			exe_p = located
+		end if
 	end if
-	return parent_dir(bin_dir)
+	if not is_unc_path(exe_p) and has_path_sep(exe_p) then
+		sequence canon = canonical_path(exe_p)
+		if length(canon) > 0 then
+			exe_p = canon
+		end if
+	end if
+	return parent_dir(exe_p)
+end function
+
+function join_dir_file(sequence dir, sequence name)
+	if length(dir) = 0 then
+		return name
+	end if
+	if dir[$] = '/' or dir[$] = '\\' then
+		return dir & name
+	end if
+	return dir & SLASH & name
 end function
 
 function join_lib_path(sequence base, sequence lib_name)
 	if length(base) = 0 then
 		return lib_name
 	end if
-	if base[$] = '/' or base[$] = '\\' then
-		return base & "lib" & SLASH & lib_name
+	return join_dir_file(join_dir_file(base, "lib"), lib_name)
+end function
+
+function append_unique(sequence list, sequence item)
+	if length(item) = 0 then
+		return list
 	end if
-	return base & SLASH & "lib" & SLASH & lib_name
+	for i = 1 to length(list) do
+		if equal(list[i], item) then
+			return list
+		end if
+	end for
+	return append(list, item)
+end function
+
+sequence g_last_load_error = ""
+
+--**
+-- Return the diagnostic message recorded by the most recent failed library load attempt.
+--
+-- Returns:
+-- UTF-8 diagnostic string listing the searched paths, or `""` if no failure occurred.
+public function eujson_loader_error()
+	return g_last_load_error
+end function
+
+function format_paths(sequence paths)
+	sequence out = ""
+	for i = 1 to length(paths) do
+		if i > 1 then
+			out &= ", "
+		end if
+		out &= paths[i]
+	end for
+	return out
 end function
 
 --**
--- Locate and open a shared library using the canonical zero-config Bundle search order
--- (`<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
+-- Locate and open a shared library using the extended zero-config search order
+-- (`$EUJSON_LIB` when `display_name = "eu-json"`, `<exe_dir>/lib/`, `<exe_dir>/`,
+-- `<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
 -- Never calls `SetDllDirectoryW`.
 --
 -- Parameters:
 -- - `candidates`: sequence of library filenames to try (e.g. `{"libeujson.so", "libeujson.so.0"}`).
--- - `display_name`: human-readable extension name (reserved for diagnostics).
+-- - `display_name`: human-readable extension name used in diagnostic messages.
 --
 -- Returns:
--- Non-zero DLL handle from `open_dll()` on success, or `0` if none could be loaded.
+-- Non-zero DLL handle from `open_dll()` on success, or `0` if none could be loaded
+-- (details available via `eujson_loader_error()`).
 public function load_ext_library(sequence candidates, sequence display_name)
-	sequence roots = {}
-	sequence eu_root = exe_eu_root()
+	sequence explicit_paths = {}
+	g_last_load_error = ""
+
+	-- 0) Explicit EUJSON_LIB environment variable override (highest priority)
+	if equal(display_name, "eu-json") then
+		object env_lib = getenv("EUJSON_LIB")
+		if atom(env_lib) = 0 and length(env_lib) > 0 then
+			explicit_paths = append_unique(explicit_paths, env_lib)
+		end if
+	end if
+
+	sequence exe_dir = resolve_exe_dir()
+	sequence eu_root = ""
+	if length(exe_dir) > 0 then
+		eu_root = parent_dir(exe_dir)
+	end if
 	object env_eudir = getenv("EUDIR")
 
+	-- 1) Executable-local paths (<exe_dir>/lib/<name> then <exe_dir>/<name>)
+	if length(exe_dir) > 0 then
+		for i = 1 to length(candidates) do
+			explicit_paths = append_unique(explicit_paths, join_lib_path(exe_dir, candidates[i]))
+		end for
+		for i = 1 to length(candidates) do
+			explicit_paths = append_unique(explicit_paths, join_dir_file(exe_dir, candidates[i]))
+		end for
+	end if
+
+	-- 2) Bundle zero-config (<eu_root>/lib/<name>), $EUDIR/lib/<name>, and ./lib/<name>
+	sequence roots = {}
 	if length(eu_root) > 0 then
-		roots = append(roots, eu_root)
+		roots = append_unique(roots, eu_root)
 	end if
 	if atom(env_eudir) = 0 and length(env_eudir) > 0 then
-		roots = append(roots, env_eudir)
+		roots = append_unique(roots, env_eudir)
 	end if
-	roots = append(roots, ".")
+	roots = append_unique(roots, ".")
 
-	-- 1) Explicit <root>/lib/<candidate> paths
 	for r = 1 to length(roots) do
 		for i = 1 to length(candidates) do
-			sequence full_path = join_lib_path(roots[r], candidates[i])
-			if file_exists(full_path) then
-				atom lib = open_dll(full_path)
-				if lib != 0 then
-					return lib
-				end if
-			end if
+			explicit_paths = append_unique(explicit_paths, join_lib_path(roots[r], candidates[i]))
 		end for
 	end for
 
-	-- 2) OS standard loader fallback
+	-- Try explicit filesystem paths first
+	for i = 1 to length(explicit_paths) do
+		sequence full_path = explicit_paths[i]
+		if file_exists(full_path) then
+			atom lib = open_dll(full_path)
+			if lib != 0 then
+				return lib
+			end if
+		end if
+	end for
+
+	-- 3) OS standard loader fallback
 	for i = 1 to length(candidates) do
 		atom lib = open_dll(candidates[i])
 		if lib != 0 then
@@ -166,6 +279,11 @@ public function load_ext_library(sequence candidates, sequence display_name)
 		end if
 	end for
 
+	sequence searched = explicit_paths
+	for i = 1 to length(candidates) do
+		searched = append_unique(searched, candidates[i] & " (OS path)")
+	end for
+	g_last_load_error = "ERROR [" & display_name & "]: could not load shared library. Searched: " & format_paths(searched)
 	return 0
 end function
 
@@ -188,31 +306,45 @@ public function c_sym(sequence name)
 end function
 
 --**
--- Cached native library handle (`libeujson.so` / `eujson.dll`), lazily populated by `get_eujson_dll()`.
+-- Cached native library handle (`libeujson.so` / `eujson.dll`), lazily populated by `try_get_eujson_dll()` / `get_eujson_dll()`.
 public atom eujson_dll = 0
+
+function platform_candidates()
+	ifdef WINDOWS then
+		return {"eujson.dll"}
+	elsedef
+		return {"libeujson.so", "libeujson.so.0"}
+	end ifdef
+end function
+
+--**
+-- Attempt to lazily load and return the native `eu-json` shared library handle
+-- without aborting if the library is missing.
+--
+-- Returns:
+-- Non-zero handle from `open_dll()` on success, or `0` if unavailable
+-- (inspect `eujson_loader_error()` for searched paths).
+public function try_get_eujson_dll()
+	if eujson_dll != 0 then
+		return eujson_dll
+	end if
+	eujson_dll = load_ext_library(platform_candidates(), "eu-json")
+	return eujson_dll
+end function
 
 --**
 -- Lazily load and return the native `eu-json` shared library handle (`eujson_dll`).
--- Aborts with a clear diagnostic message on stderr if the library cannot be found.
+-- Aborts with a diagnostic message listing searched paths if the library cannot be found.
 --
 -- Returns:
 -- Non-zero handle returned by `open_dll()`.
 public function get_eujson_dll()
-	if eujson_dll != 0 then
-		return eujson_dll
-	end if
-	sequence candidates
-	ifdef WINDOWS then
-		candidates = {"eujson.dll"}
-	elsedef
-		candidates = {"libeujson.so", "libeujson.so.0"}
-	end ifdef
-	eujson_dll = load_ext_library(candidates, "eu-json")
-	if eujson_dll = 0 then
-		puts(2, "ERROR [eu-json]: could not load shared library (expected lib/libeujson.so or lib/eujson.dll).\n")
+	atom lib = try_get_eujson_dll()
+	if lib = 0 then
+		puts(2, g_last_load_error & "\n")
 		abort(1)
 	end if
-	return eujson_dll
+	return lib
 end function
 
 --**

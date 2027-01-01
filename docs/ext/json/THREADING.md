@@ -10,7 +10,9 @@
   - `std/map.e` handles returned by `json_decode()` live in thread-local `eumem:ram_space` and are plain integers (`1, 2, 3, ...`). Never return a `std/map.e` handle from a worker or pass it into `shared_freeze()`. Use `json_decode_typed()` instead.
   - Mutable document handles (`json_mut_new_doc()`, `json_mut_from_doc()`) and iterator handles (`json_iter_new()`) are single-owner; do not mutate or advance the same handle from two threads simultaneously.
 - **Initialization & cleanup:**
-  - Native library loading (`loader.e`) happens once during module load and never calls `SetDllDirectoryW`.
+  - Native library loading (`loader.e`) is **lazy** — `include ext/json/json.e` does not touch `open_dll()` at module load, allowing CLIs to run `--version` / `--help` even without the DLL/SO. Use `json_available()` to probe without aborting.
+  - Search order (never calls `SetDllDirectoryW`): `$EUJSON_LIB`, `<exe_dir>/lib/`, `<exe_dir>/`, `<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback.
+  - Before manually spawning worker threads via `thread_create()`, call `json_init()` (or any `json_*()` function) on the main thread so workers inherit already-bound handles cleanly without registering duplicate `c_routine` slots. (`json_parse_batch_parallel()` and `json_parse_ndjson_parallel()` call `json_init()` automatically before `pool_create()`.)
   - No global cleanup routine exists; every worker simply frees the handles it creates (`json_free()`, `json_mut_free()`, `json_iter_free()`).
 
 ## Recommended Patterns with `std/thread.e`

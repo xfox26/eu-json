@@ -68,7 +68,7 @@ Measured via `demo/ext/json/03_parallel_ndjson_pipeline.ex` (8 workers):
 Download the archive matching your platform from [GitHub Releases](https://github.com/xfox26/eu-json/releases), verify against `SHA256SUMS.txt`, and extract directly over your Threaded Euphoria root directory:
 
 ```bash
-tar -xzf eu-json-v0.1.3-linux-x64.tar.gz -C /path/to/threaded-euphoria/
+tar -xzf eu-json-v0.1.4-linux-x64.tar.gz -C /path/to/threaded-euphoria/
 ```
 
 Archive layout:
@@ -85,7 +85,7 @@ Archive layout:
 - [Threading & Concurrency Guide](docs/ext/json/THREADING.md)
 - [Demos](demo/ext/json/README.md)
 
-The loader automatically locates the native library in `<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, or the OS search path — no `PATH` edits or `SetDllDirectoryW` required.
+The loader automatically locates the native library lazily on first use (so `--version`/`--help` work even without the shared library) in this order: `$EUJSON_LIB`, `<exe_dir>/lib/`, `<exe_dir>/`, `<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, or the OS search path — no `PATH` edits or `SetDllDirectoryW` required.
 
 ## Building from Source
 

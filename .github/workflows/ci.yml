@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  TEU_TAG: v4.2.0-threaded.3
-  TEU_LINUX_X64_ASSET: threaded-euphoria-4.2.0-linux-x64-bbbd19a.tar.gz
-  TEU_WIN_X64_ASSET: threaded-euphoria-4.2.0-windows-x64-bbbd19a.zip
+  TEU_TAG: v4.2.0-threaded.11
+  TEU_LINUX_X64_ASSET: threaded-euphoria-4.2.0-linux-x64-dbe55e1.tar.gz
+  TEU_WIN_X64_ASSET: threaded-euphoria-4.2.0-windows-x64-dbe55e1.zip
 
 jobs:
   linux-x64:
@@ -63,11 +63,9 @@ jobs:
             -o /tmp/teu.tar.gz
           tar -xzf /tmp/teu.tar.gz -C /tmp/teu
           EUI_PATH=$(find /tmp/teu -type f -name eui | head -n1)
-          EUA_PATH=$(find /tmp/teu -type f -name eu.a | head -n1)
           TEU_ROOT=$(dirname "$(dirname "$EUI_PATH")")
           echo "TEU_ROOT=$TEU_ROOT" >> "$GITHUB_ENV"
-          echo "TEU_EUA=$EUA_PATH" >> "$GITHUB_ENV"
-          echo "Found Threaded Euphoria at $TEU_ROOT (eu.a: $EUA_PATH)"
+          echo "Found Threaded Euphoria at $TEU_ROOT"
 
       - name: Run Euphoria test suites (eui & euc) & demo smoke
         run: |
@@ -86,9 +84,37 @@ jobs:
           for t in tests/t_json_core.e tests/t_json_codec.e tests/t_json_threaded.e; do
             echo "--- euc: $t ---"
             OUT="build/$(basename "$t" .e)"
-            "$EUC" -batch -eudir "$TEU_ROOT" -extra-cflags -std=gnu17 -i include -i "$TEU_ROOT/include" -lib "$TEU_EUA" -o "$OUT" "$t"
+            "$EUC" -batch -i include -i "$TEU_ROOT/include" -o "$OUT" "$t"
             "./$OUT"
           done
+
+      - name: Verify [UP-IMP-006] lazy loading & loader search paths (Linux x64)
+        run: |
+          mkdir -p build/probe
+          "$TEU_ROOT/bin/euc" -batch -i include -i "$TEU_ROOT/include" -o build/probe/t_loader_probe tests/t_loader_probe.e
+          TMP=$(mktemp -d)
+          trap 'rm -rf "$TMP"' EXIT
+          mkdir -p "$TMP/empty" "$TMP/exe_lib/lib" "$TMP/exe_sib" "$TMP/bundle/bin" "$TMP/bundle/lib" "$TMP/custom"
+          cp build/probe/t_loader_probe "$TMP/empty/probe"
+          cp build/probe/t_loader_probe "$TMP/exe_lib/probe"
+          cp -L build/linux-x64/libeujson.so "$TMP/exe_lib/lib/libeujson.so"
+          cp build/probe/t_loader_probe "$TMP/exe_sib/probe"
+          cp -L build/linux-x64/libeujson.so "$TMP/exe_sib/libeujson.so"
+          cp build/probe/t_loader_probe "$TMP/bundle/bin/probe"
+          cp -L build/linux-x64/libeujson.so "$TMP/bundle/lib/libeujson.so"
+          cp -L build/linux-x64/libeujson.so "$TMP/custom/custom_eujson.so"
+          (cd /tmp && test "$("$TMP/empty/probe" --version)" = "probe-version 0.1.4")
+          (cd /tmp && test "$("$TMP/empty/probe" --check-available)" = "0")
+          (cd /tmp && "$TMP/exe_lib/probe" --verify)
+          (cd /tmp && "$TMP/exe_sib/probe" --verify)
+          (cd /tmp && "$TMP/bundle/bin/probe" --verify)
+          (cd /tmp && EUJSON_LIB="$TMP/custom/custom_eujson.so" "$TMP/empty/probe" --verify)
+          if (cd /tmp && "$TMP/empty/probe" --verify 2>"$TMP/err.txt"); then
+            echo "ERROR: expected failure when library is missing"
+            exit 1
+          fi
+          grep -q "Searched:" "$TMP/err.txt"
+          echo "All [UP-IMP-006] loader path checks passed!"
 
   windows-x64:
     runs-on: windows-latest
@@ -106,8 +132,8 @@ jobs:
           ctest --test-dir build/windows-x64 --output-on-failure
           echo "=== DLL imports ==="
           objdump -p build/windows-x64/eujson.dll | grep "DLL Name:"
-          if objdump -p build/windows-x64/eujson.dll | grep -qi "libgcc"; then
-            echo "ERROR: eujson.dll must not depend on libgcc DLL!"
+          if objdump -p build/windows-x64/eujson.dll | grep -qiE "libgcc|libwinpthread"; then
+            echo "ERROR: eujson.dll must not depend on libgcc or libwinpthread DLL!"
             exit 1
           fi
 

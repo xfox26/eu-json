@@ -80,6 +80,8 @@ public function json_parse_batch_parallel(sequence texts, atom flags = 0, intege
 		pos += sz
 	end for
 
+	-- Pre-bind native handles on the caller thread so workers inherit them cleanly
+	json_init()
 	sequence pool = pool_create(w)
 	sequence chunk_results = pool_map(pool, routine_id("worker_parse_chunk"), chunks)
 	pool_shutdown(pool)

@@ -2,6 +2,18 @@
 
 All notable changes to **eu-json** are documented in this file.
 
+## [0.1.4] - 2027-01-01
+
+### Added
+- `[UP-IMP-006]` Extended `loader.e` search order with `$EUJSON_LIB` (highest priority), `<exe_dir>/lib/`, and `<exe_dir>/` sibling lookup, plus `resolve_exe_dir()` handling symlinks/relative paths/`PATH`-invoked binaries (while preserving UNC paths on Windows).
+- Added non-aborting `try_get_eujson_dll()`, `eujson_loader_error()`, `json_available()`, and explicit `json_init()` warmup helper (automatically invoked by `json_parse_batch_parallel()` before `pool_create()`).
+- Added isolated loader-path verification (`tests/t_loader_probe.e`).
+
+### Changed
+- Converted `doc.e` C bindings from eager module-load constants to lazy `ensure_loaded()` initialization so apps importing `ext/json/json.e` can execute `--version`/`--help` even when the shared library is missing.
+- Updated `ci.yml` to `threaded_euphoria v4.2.0-threaded.11` (dropping legacy `-eudir`/`-lib`/`-extra-cflags -std=gnu17` flags) and added `libwinpthread` import checks to both `ci.yml` and `release.yml` (`[EINS-013]`).
+- Bumped version to `0.1.4`.
+
 ## [0.1.3] - 2026-12-25
 
 ### Changed

@@ -102,8 +102,8 @@ jobs:
           OBJDUMP="${OBJDUMP%-gcc}-objdump"
           echo "=== DLL imports (${{ matrix.platform }}) ==="
           "$OBJDUMP" -p "build/${{ matrix.platform }}/eujson.dll" | grep "DLL Name:"
-          if "$OBJDUMP" -p "build/${{ matrix.platform }}/eujson.dll" | grep -qi "libgcc"; then
-            echo "ERROR: eujson.dll must not depend on libgcc!"
+          if "$OBJDUMP" -p "build/${{ matrix.platform }}/eujson.dll" | grep -qiE "libgcc|libwinpthread"; then
+            echo "ERROR: eujson.dll must not depend on libgcc or libwinpthread!"
             exit 1
           fi
 

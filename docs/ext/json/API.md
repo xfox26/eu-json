@@ -8,9 +8,9 @@
 | :--- | :--- | :--- |
 | [`json.e`](#jsone) | Public entrypoint for **eu-json** (Threaded Euphoria pilot extension, powered by `yyjson 0.13.0`). | entrypoint / re-exports |
 | [`codec.e`](#codece) | **Layer 1 (Simple) & Layer 2 (Strict Typed) JSON Codec** (`namespace json_codec`). | 12 routines, 5 constants |
-| [`doc.e`](#doce) | **Layer 2 — Complete Handle, JSON Pointer, JSON5, Patch & Mutable Builder API** | 76 routines, 35 constants |
+| [`doc.e`](#doce) | **Layer 2 — Complete Handle, JSON Pointer, JSON5, Patch & Mutable Builder API** | 78 routines, 35 constants |
 | [`json_threaded.e`](#json_threadede) | **Threaded Layer** — Parallel JSON / NDJSON helpers integrated with `std/thread.e` | 3 routines, 0 constants |
-| [`loader.e`](#loadere) | **Low-level Native Library Loader** (`namespace eujson_loader`). | 8 routines, 4 constants, 1 variable |
+| [`loader.e`](#loadere) | **Low-level Native Library Loader** (`namespace eujson_loader`). | 10 routines, 4 constants, 1 variable |
 
 ## `json.e`
 
@@ -346,13 +346,37 @@ iterator with `json_iter_free()`.
 
 ### Routines
 
+#### `json_available`
+
+```euphoria
+public function json_available()
+```
+
+Check whether the native `eu-json` shared library is loaded or can be loaded
+without aborting the process.
+
+Returns:
+`1` if the native library is available (and ready to bind), otherwise `0`.
+
+#### `json_init`
+
+```euphoria
+public procedure json_init()
+```
+
+Explicitly load the native `eu-json` shared library and bind all C entrypoints.
+Recommended on the main thread before manually spawning worker threads via
+`thread_create()` so workers inherit already-bound handles.
+
+Aborts with searched paths on stderr if the library cannot be found.
+
 #### `json_version`
 
 ```euphoria
 public function json_version()
 ```
 
-Return the `eu-json` shim version string (e.g. `"0.1.3"`).
+Return the `eu-json` shim version string (e.g. `"0.1.4"`).
 
 Returns:
 A UTF-8 string identifying the loaded `eu-json` library version.
@@ -1530,21 +1554,25 @@ Frozen handle (`> 0`) on success (release with `frozen_destroy()`), or `0` on er
 
 **Low-level Native Library Loader** (`namespace eujson_loader`).
 
-Adapted from `LOADER_TEMPLATE.e`. Locates `libeujson.so` (Linux) or `eujson.dll`
-(Windows) without calling `SetDllDirectoryW` (thread-unsafe global state):
-1. `<eu_root>/lib/<name>` (Bundle zero-config, relative to executable)
-2. `$EUDIR/lib/<name>` (when `EUDIR` is set)
-3. `./lib/<name>` (local repository / development checkout)
-4. `<name>` (OS standard library search path)
+Adapted from `LOADER_TEMPLATE.e` with `[UP-IMP-006]` enhancements.
+Locates `libeujson.so` (Linux) or `eujson.dll` (Windows) without calling
+`SetDllDirectoryW` (thread-unsafe global state), in this exact order:
+1. `$EUJSON_LIB` (explicit absolute or relative path override, if set)
+2. `<exe_dir>/lib/<name>` (standalone app with `lib/` subfolder)
+3. `<exe_dir>/<name>` (standalone app with sibling `.so`/`.dll`)
+4. `<eu_root>/lib/<name>` (Bundle zero-config: `<exe_dir>/../lib/`)
+5. `$EUDIR/lib/<name>` (when `EUDIR` is set)
+6. `./lib/<name>` (local repository / development checkout)
+7. `<name>` (OS standard library search path)
 
-Public state variable:
-- `eujson_dll` (`public atom`, initial `0`): cached native DLL/SO handle returned by `get_eujson_dll()`.
+Public state variables:
+- `eujson_dll` (`public atom`, initial `0`): cached native DLL/SO handle returned by `get_eujson_dll()` / `try_get_eujson_dll()`.
 
 ### Variables
 
 | Name | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `eujson_dll` | `atom` | `0` | Cached native library handle (`libeujson.so` / `eujson.dll`), lazily populated by `get_eujson_dll()`. |
+| `eujson_dll` | `atom` | `0` | Cached native library handle (`libeujson.so` / `eujson.dll`), lazily populated by `try_get_eujson_dll()` / `get_eujson_dll()`. |
 
 ### Constants
 
@@ -1597,22 +1625,35 @@ Parameters:
 Returns:
 Pointer value as an unsigned atom.
 
+#### `eujson_loader_error`
+
+```euphoria
+public function eujson_loader_error()
+```
+
+Return the diagnostic message recorded by the most recent failed library load attempt.
+
+Returns:
+UTF-8 diagnostic string listing the searched paths, or `""` if no failure occurred.
+
 #### `load_ext_library`
 
 ```euphoria
 public function load_ext_library(sequence candidates, sequence display_name)
 ```
 
-Locate and open a shared library using the canonical zero-config Bundle search order
-(`<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
+Locate and open a shared library using the extended zero-config search order
+(`$EUJSON_LIB` when `display_name = "eu-json"`, `<exe_dir>/lib/`, `<exe_dir>/`,
+`<eu_root>/lib/`, `$EUDIR/lib/`, `./lib/`, then OS loader fallback).
 Never calls `SetDllDirectoryW`.
 
 Parameters:
 - `candidates`: sequence of library filenames to try (e.g. `{"libeujson.so", "libeujson.so.0"}`).
-- `display_name`: human-readable extension name (reserved for diagnostics).
+- `display_name`: human-readable extension name used in diagnostic messages.
 
 Returns:
-Non-zero DLL handle from `open_dll()` on success, or `0` if none could be loaded.
+Non-zero DLL handle from `open_dll()` on success, or `0` if none could be loaded
+(details available via `eujson_loader_error()`).
 
 #### `c_sym`
 
@@ -1628,6 +1669,19 @@ Parameters:
 Returns:
 `"+" & name` on 32-bit Windows, otherwise `name` unchanged.
 
+#### `try_get_eujson_dll`
+
+```euphoria
+public function try_get_eujson_dll()
+```
+
+Attempt to lazily load and return the native `eu-json` shared library handle
+without aborting if the library is missing.
+
+Returns:
+Non-zero handle from `open_dll()` on success, or `0` if unavailable
+(inspect `eujson_loader_error()` for searched paths).
+
 #### `get_eujson_dll`
 
 ```euphoria
@@ -1635,7 +1689,7 @@ public function get_eujson_dll()
 ```
 
 Lazily load and return the native `eu-json` shared library handle (`eujson_dll`).
-Aborts with a clear diagnostic message on stderr if the library cannot be found.
+Aborts with a diagnostic message listing searched paths if the library cannot be found.
 
 Returns:
 Non-zero handle returned by `open_dll()`.
