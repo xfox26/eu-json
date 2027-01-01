@@ -1,6 +1,6 @@
 # eu-json Demos
 
-Progressive examples demonstrating **eu-json** in [Threaded Euphoria](https://github.com/xfox26/threaded_euphoria).
+Progressive examples demonstrating **eu-json** in [Euphoria MT](https://github.com/xfox26/EuphoriaMT).
 
 Run any demo from the repository root (where `eu.cfg` adds `-i include`):
 

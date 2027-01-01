@@ -6,7 +6,7 @@
 
 | Module | Summary | Exports |
 | :--- | :--- | :--- |
-| [`json.e`](#jsone) | Public entrypoint for **eu-json** (Threaded Euphoria pilot extension, powered by `yyjson 0.13.0`). | entrypoint / re-exports |
+| [`json.e`](#jsone) | Public entrypoint for **eu-json** (Euphoria MT pilot extension, powered by `yyjson 0.13.0`). | entrypoint / re-exports |
 | [`codec.e`](#codece) | **Layer 1 (Simple) & Layer 2 (Strict Typed) JSON Codec** (`namespace json_codec`). | 12 routines, 5 constants |
 | [`doc.e`](#doce) | **Layer 2 — Complete Handle, JSON Pointer, JSON5, Patch & Mutable Builder API** | 78 routines, 35 constants |
 | [`json_threaded.e`](#json_threadede) | **Threaded Layer** — Parallel JSON / NDJSON helpers integrated with `std/thread.e` | 3 routines, 0 constants |
@@ -14,7 +14,7 @@
 
 ## `json.e`
 
-Public entrypoint for **eu-json** (Threaded Euphoria pilot extension, powered by `yyjson 0.13.0`).
+Public entrypoint for **eu-json** (Euphoria MT pilot extension, powered by `yyjson 0.13.0`).
 
 Re-exports all three API layers from one include (`include ext/json/json.e`):
 

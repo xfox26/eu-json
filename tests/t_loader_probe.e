@@ -13,7 +13,7 @@ if length(args) >= 3 then
 end if
 
 if equal(mode, "--version") then
-	puts(1, "probe-version 0.1.4\n")
+	puts(1, "probe-version 0.1.5\n")
 elsif equal(mode, "--check-available") then
 	printf(1, "%d\n", {json_available()})
 else

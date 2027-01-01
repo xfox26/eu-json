@@ -1,7 +1,7 @@
 # AGENTS.md — `eu-json`
 
 ## Project Overview
-- **Package:** `eu-json` (official pilot extension for the **Threaded Euphoria Bundle**)
+- **Package:** `eu-json` (official pilot extension for the **Euphoria MT Bundle**)
 - **Underlying C Library:** `yyjson` (MIT, ANSI C, zero dependencies)
 - **Targets:** `linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`, `windows-x64`, `windows-x86`
 

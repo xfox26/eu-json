@@ -1,5 +1,5 @@
 --**
--- Public entrypoint for **eu-json** (Threaded Euphoria pilot extension, powered by `yyjson 0.13.0`).
+-- Public entrypoint for **eu-json** (Euphoria MT pilot extension, powered by `yyjson 0.13.0`).
 --
 -- Re-exports all three API layers from one include (`include ext/json/json.e`):
 --

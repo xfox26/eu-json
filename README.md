@@ -4,9 +4,9 @@
 [![Release](https://img.shields.io/github/v/release/xfox26/eu-json?include_prereleases)](https://github.com/xfox26/eu-json/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Fast, tiny (~250 KB), zero-dependency, 100% reentrant JSON / JSON5 library for [Threaded Euphoria](https://github.com/xfox26/threaded_euphoria), powered by **yyjson** `0.13.0` (MIT).
+Fast, tiny (~250 KB), zero-dependency, 100% reentrant JSON / JSON5 library for [Euphoria MT](https://github.com/xfox26/EuphoriaMT), powered by **yyjson** `0.13.0` (MIT).
 
-`eu-json` is the official **pilot extension** for the Threaded Euphoria Bundle — validating `LOADER_TEMPLATE.e`, Bundle packaging, and 6-architecture CI/CD.
+`eu-json` is the official **pilot extension** for the Euphoria MT Bundle — validating `LOADER_TEMPLATE.e`, Bundle packaging, and 6-architecture CI/CD.
 
 ## Features
 
@@ -65,10 +65,10 @@ Measured via `demo/ext/json/03_parallel_ndjson_pipeline.ex` (8 workers):
 
 ## Installation (Bundle)
 
-Download the archive matching your platform from [GitHub Releases](https://github.com/xfox26/eu-json/releases), verify against `SHA256SUMS.txt`, and extract directly over your Threaded Euphoria root directory:
+Download the archive matching your platform from [GitHub Releases](https://github.com/xfox26/eu-json/releases), verify against `SHA256SUMS.txt`, and extract directly over your Euphoria MT root directory:
 
 ```bash
-tar -xzf eu-json-v0.1.4-linux-x64.tar.gz -C /path/to/threaded-euphoria/
+tar -xzf eu-json-v0.1.4-linux-x64.tar.gz -C /path/to/euphoriamt/
 ```
 
 Archive layout:

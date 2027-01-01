@@ -20,7 +20,7 @@ extern "C" {
 #  define EUJSON_API
 #endif
 
-#define EUJSON_VERSION_STRING "0.1.4"
+#define EUJSON_VERSION_STRING "0.1.5"
 
 /* Opaque handle types (flat C ABI; no yyjson headers exposed). */
 typedef struct yyjson_doc     eujson_doc;

@@ -1,6 +1,6 @@
 # eu-json
 
-Fast, tiny (~250 KB), zero-dependency, 100% reentrant JSON and JSON5 library for Threaded Euphoria, powered by **yyjson** `0.13.0` (MIT).
+Fast, tiny (~250 KB), zero-dependency, 100% reentrant JSON and JSON5 library for Euphoria MT, powered by **yyjson** `0.13.0` (MIT).
 
 ## Highlights
 
