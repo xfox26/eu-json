@@ -4,6 +4,9 @@ All notable changes to **eu-json** are documented in this file.
 
 ## [0.1.4] - 2027-01-01
 
+### Fixed
+- Replaced `_Thread_local` on Windows with native Win32 TLS (`TlsAlloc`/`TlsGetValue`/`TlsSetValue` + `DllMain(DLL_THREAD_DETACH)` using `HeapAlloc`/`HeapFree`) so `eujson.dll` never depends on `libwinpthread-1.dll` under MinGW `posix` toolchains such as `windows-latest` (`[EINS-013]`).
+
 ### Added
 - `[UP-IMP-006]` Extended `loader.e` search order with `$EUJSON_LIB` (highest priority), `<exe_dir>/lib/`, and `<exe_dir>/` sibling lookup, plus `resolve_exe_dir()` handling symlinks/relative paths/`PATH`-invoked binaries (while preserving UNC paths on Windows).
 - Added non-aborting `try_get_eujson_dll()`, `eujson_loader_error()`, `json_available()`, and explicit `json_init()` warmup helper (automatically invoked by `json_parse_batch_parallel()` before `pool_create()`).
@@ -33,6 +36,9 @@ All notable changes to **eu-json** are documented in this file.
 
 ## [0.1.1] - 2026-12-19
 
+### Fixed
+- Replaced `_Thread_local` on Windows with native Win32 TLS (`TlsAlloc`/`TlsGetValue`/`TlsSetValue` + `DllMain(DLL_THREAD_DETACH)` using `HeapAlloc`/`HeapFree`) so `eujson.dll` never depends on `libwinpthread-1.dll` under MinGW `posix` toolchains such as `windows-latest` (`[EINS-013]`).
+
 ### Added
 - Standardized Bundle documentation under `docs/ext/json/` (`README.md`, `THREADING.md`, and auto-generated `API.md` with 99 routines and 48 constants from clean Markdown `--**` docstrings via `~/eu-ecosystem/gen_ext_docs.py`).
 - Updated `.github/workflows/release.yml` to include `docs/ext/json/` in all 6 platform archives per `SPEC_BUNDLE.md`.
@@ -43,6 +49,9 @@ All notable changes to **eu-json** are documented in this file.
 ## [0.1.0] - 2026-12-19
 
 First official release — pilot extension for the **Threaded Euphoria Bundle**.
+
+### Fixed
+- Replaced `_Thread_local` on Windows with native Win32 TLS (`TlsAlloc`/`TlsGetValue`/`TlsSetValue` + `DllMain(DLL_THREAD_DETACH)` using `HeapAlloc`/`HeapFree`) so `eujson.dll` never depends on `libwinpthread-1.dll` under MinGW `posix` toolchains such as `windows-latest` (`[EINS-013]`).
 
 ### Added
 - Bundle-compatible repository layout (`lib/`, `include/ext/json/`, `demo/ext/json/`, `tests/`, `eu.cfg`, `LICENSE`, `THIRD_PARTY_NOTICES.txt`).

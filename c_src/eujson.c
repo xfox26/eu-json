@@ -5,14 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_MSC_VER)
-#  define EUJSON_TLS __declspec(thread)
-#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#  define EUJSON_TLS _Thread_local
-#elif defined(__GNUC__) || defined(__clang__)
-#  define EUJSON_TLS __thread
-#else
-#  define EUJSON_TLS _Thread_local
+#if defined(_WIN32)
+#  define WIN32_LEAN_AND_MEAN
+#  include <windows.h>
 #endif
 
 #define EUJSON_ERR_BUF_SIZE 256
@@ -24,7 +19,100 @@ typedef struct eujson_err_state {
     char   msg[EUJSON_ERR_BUF_SIZE];
 } eujson_err_state;
 
+#if defined(_WIN32)
+/* Use native Win32 TLS on Windows so MinGW posix builds (e.g. windows-latest)
+   never pull libwinpthread-1.dll via emutls (see EINS-013). */
+static DWORD     g_err_tls_index = TLS_OUT_OF_INDEXES;
+static INIT_ONCE g_err_tls_once  = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK init_err_tls_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    (void)once;
+    (void)param;
+    (void)ctx;
+    g_err_tls_index = TlsAlloc();
+    return (g_err_tls_index != TLS_OUT_OF_INDEXES) ? TRUE : FALSE;
+}
+
+static eujson_err_state *get_err_state(int create) {
+    eujson_err_state *st;
+    if (!InitOnceExecuteOnce(&g_err_tls_once, init_err_tls_cb, NULL, NULL)) {
+        return NULL;
+    }
+    if (g_err_tls_index == TLS_OUT_OF_INDEXES) {
+        return NULL;
+    }
+    st = (eujson_err_state *)TlsGetValue(g_err_tls_index);
+    if (st == NULL && create) {
+        st = (eujson_err_state *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*st));
+        if (st != NULL) {
+            if (!TlsSetValue(g_err_tls_index, st)) {
+                HeapFree(GetProcessHeap(), 0, st);
+                return NULL;
+            }
+        }
+    }
+    return st;
+}
+
+BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
+    (void)hinst;
+    if (reason == DLL_THREAD_DETACH) {
+        if (g_err_tls_index != TLS_OUT_OF_INDEXES) {
+            eujson_err_state *st = (eujson_err_state *)TlsGetValue(g_err_tls_index);
+            if (st != NULL) {
+                HeapFree(GetProcessHeap(), 0, st);
+                TlsSetValue(g_err_tls_index, NULL);
+            }
+        }
+    } else if (reason == DLL_PROCESS_DETACH && reserved == NULL) {
+        if (g_err_tls_index != TLS_OUT_OF_INDEXES) {
+            eujson_err_state *st = (eujson_err_state *)TlsGetValue(g_err_tls_index);
+            if (st != NULL) {
+                HeapFree(GetProcessHeap(), 0, st);
+            }
+            TlsFree(g_err_tls_index);
+            g_err_tls_index = TLS_OUT_OF_INDEXES;
+        }
+    }
+    return TRUE;
+}
+
+static void set_err(int code, size_t line, size_t col, const char *msg) {
+    eujson_err_state *st = get_err_state(1);
+    if (st == NULL) {
+        return;
+    }
+    st->code = code;
+    st->line = line;
+    st->col  = col;
+    if (msg != NULL) {
+        size_t n = strlen(msg);
+        if (n >= EUJSON_ERR_BUF_SIZE) {
+            n = EUJSON_ERR_BUF_SIZE - 1;
+        }
+        memcpy(st->msg, msg, n);
+        st->msg[n] = '\0';
+    } else {
+        st->msg[0] = '\0';
+    }
+}
+#else
+#  if defined(_MSC_VER)
+#    define EUJSON_TLS __declspec(thread)
+#  elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#    define EUJSON_TLS _Thread_local
+#  elif defined(__GNUC__) || defined(__clang__)
+#    define EUJSON_TLS __thread
+#  else
+#    define EUJSON_TLS _Thread_local
+#  endif
+
 static EUJSON_TLS eujson_err_state g_err = {0, 0, 0, ""};
+
+static eujson_err_state *get_err_state(int create) {
+    (void)create;
+    return &g_err;
+}
 
 static void set_err(int code, size_t line, size_t col, const char *msg) {
     g_err.code = code;
@@ -41,6 +129,7 @@ static void set_err(int code, size_t line, size_t col, const char *msg) {
         g_err.msg[0] = '\0';
     }
 }
+#endif
 
 static void set_read_err(const char *buf, size_t len, const yyjson_read_err *err) {
     size_t line = 0, col = 0, chr = 0;
@@ -84,29 +173,46 @@ int eujson_writer_depth_limit(void) {
  * Thread-Local Error Reporting
  * -------------------------------------------------------------------------- */
 void eujson_clear_error(void) {
-    g_err.code   = 0;
-    g_err.line   = 0;
-    g_err.col    = 0;
-    g_err.msg[0] = '\0';
+    eujson_err_state *st = get_err_state(0);
+    if (st == NULL) {
+        return;
+    }
+    st->code   = 0;
+    st->line   = 0;
+    st->col    = 0;
+    st->msg[0] = '\0';
 }
 
 int eujson_last_error(char *err_buf, size_t buf_len,
                       size_t *out_line, size_t *out_col) {
+    eujson_err_state *st = get_err_state(0);
+    if (st == NULL) {
+        if (err_buf != NULL && buf_len > 0) {
+            err_buf[0] = '\0';
+        }
+        if (out_line != NULL) {
+            *out_line = 0;
+        }
+        if (out_col != NULL) {
+            *out_col = 0;
+        }
+        return 0;
+    }
     if (err_buf != NULL && buf_len > 0) {
-        size_t n = strlen(g_err.msg);
+        size_t n = strlen(st->msg);
         if (n >= buf_len) {
             n = buf_len - 1;
         }
-        memcpy(err_buf, g_err.msg, n);
+        memcpy(err_buf, st->msg, n);
         err_buf[n] = '\0';
     }
     if (out_line != NULL) {
-        *out_line = g_err.line;
+        *out_line = st->line;
     }
     if (out_col != NULL) {
-        *out_col = g_err.col;
+        *out_col = st->col;
     }
-    return g_err.code;
+    return st->code;
 }
 
 /* --------------------------------------------------------------------------
